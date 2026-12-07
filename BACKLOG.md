@@ -7,7 +7,7 @@ Forward-looking list: candidate next tasks, speculative enhancements, and known 
 - Optional notification sound; a "what to do" hint per blocking alert.
 
 ### A-to-Z audit (done 2026-12-07, fixes in v1.1.3) — what is left
-Needs the machine to ask for it: messages during cleaning/descaling and hot water stages (never logged). Start at login and the tray menu were not clicked on a real desktop session. The auto-off fix is tested against the logged messages, not yet seen on hardware.
+Needs the machine to ask for it: messages during cleaning/descaling (never logged). The E4 state codes are listed in the J.O.E. APK, `assets/documents/xml/EF1031/1.3.xml` (PROGRESS_STATE_INTAKE). Start at login and the tray menu were not clicked on a real desktop session. The auto-off fix is tested against the logged messages, not yet seen on hardware.
 
 ### Audit scope (reference)
 Approved order, one stage at a time: SwitchBot/standby; notifications, statistics, history, clock/weather; first launch, language, tray, autostart; installers; protocol unknowns.
@@ -16,7 +16,7 @@ The 2026-12-07 pass covered connection, status and the brew flow (tests/e2e_test
 - Statistics, history estimates, clock/weather, notifications (e.g. a warning announced twice after a reconnect)
 - First-launch pairing, language switch, tray, single instance, start at login
 - install.sh and the .deb on a clean system
-- Protocol unknowns: messages during cleaning/descaling (never logged), hot water stages, `@TV:21`
+- Protocol unknowns: messages during cleaning/descaling (never logged), `@TV:21`
 
 Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autostart, installer and setup guide have shipped):
 - **Real install verified on Mint** (see packaging/README.md); the v1.1.1 `.deb` installs and starts in Ubuntu 24.04 / Debian 12 containers (no tray or Bluetooth there).
@@ -27,6 +27,7 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 ## Known follow-ups
 
 - The machine does not always send the end-of-drink `@TV:3E` (missing on 1 of 4 drinks, 2026-12-07); "Finishing" and the locked buttons then last the full 30 s fallback.
+- Hot water never sends `@TV:3E` (it ends with 100% then `@TV:0C0D`, close the tap), so it too waits out the 30 s "Finishing".
 
 
 Small tech debt, edge cases, or minor bugs noticed in passing. Not blocking anything.
