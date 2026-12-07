@@ -68,6 +68,8 @@ mkdir -p "$STAGE/usr/share/doc/jura-desktop"
     echo "Full disclaimer: see /opt/jura-desktop/README.md (section 'Disclaimer')."
     echo
     echo "Upstream: https://github.com/ovexro/JuraE4"
+    echo
+    cat LICENSE
 } > "$STAGE/usr/share/doc/jura-desktop/copyright"
 
 # --- Control file ------------------------------------------------------

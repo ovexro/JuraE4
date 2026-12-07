@@ -5,7 +5,7 @@ Forward-looking list: candidate next tasks, speculative enhancements, and known 
 ## Candidate next tasks
 
 Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autostart, installer and setup guide have shipped):
-- v1.1.0 released 2026-12-07. Ideas: show "rinsing" in the coffee-button flow; rediscover the dongle while reconnecting.
+- v1.1.1 released 2026-12-07 (MIT license). Ideas: show "rinsing" in the coffee-button flow; rediscover the dongle while reconnecting.
 - **Real install verified on Mint** (see packaging/README.md); the v1.1.0 `.deb` installs and starts in Ubuntu 24.04 / Debian 12 containers (no tray or Bluetooth there).
 - **Verify PCAPdroid with a real J.O.E. capture** — the setup guide recommends it (it records the phone's own traffic, no root) but the author's keys came from a router capture.
 - **Notification extras**: optional sound, "what to do" hint per blocking alert, click-to-open from the balloon (QSystemTrayIcon.messageClicked -> `_tray_show`).

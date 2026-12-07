@@ -93,7 +93,7 @@ You need the **JURA WiFi Connect V2** dongle in the machine, and the machine and
 **Linux Mint, Ubuntu, Debian:** download the `.deb` from the [latest release](https://github.com/ovexro/JuraE4/releases/latest), then
 
 ```bash
-sudo apt install ./jura-desktop_1.1.0_all.deb
+sudo apt install ./jura-desktop_1.1.1_all.deb
 ```
 
 **Or one command**, which sets up its own Python environment:
@@ -268,7 +268,7 @@ No proprietary source code, binaries, or assets from JURA are included in this r
 
 ## License
 
-Private — not for redistribution.
+[MIT](LICENSE): use it, change it, share it.
 
 ## Credits
 
