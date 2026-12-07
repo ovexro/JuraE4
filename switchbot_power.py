@@ -13,6 +13,7 @@ from PyQt5.QtCore import QObject, pyqtSignal
 from PyQt5.QtWidgets import QComboBox, QDialog, QLabel, QLineEdit, QPushButton
 
 from jura_dialogs import Dialog
+from jura_i18n import tr
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ class BotPower(QObject):
         if is_on is None:
             reachable = await loop.run_in_executor(None, ping, host)
             if reachable is None:
-                return "error", "Cannot check whether the machine is on (ping unavailable)"
+                return "error", tr("Cannot check whether the machine is on (ping unavailable)")
             if not reachable:
                 # second opinion before a toggle: the dongle may have a new address
                 reachable = bool(await loop.run_in_executor(None, self._discover, host))
@@ -128,45 +129,45 @@ class BotSetupDialog(Dialog):
 
     def __init__(self, power, address, password, parent=None):
         super().__init__(
-            "SwitchBot (optional)",
-            "With a SwitchBot Bot on the machine's power button, the app can switch "
-            "the machine on and off over Bluetooth.", parent)
+            tr("SwitchBot (optional)"),
+            tr("With a SwitchBot Bot on the machine's power button, the app can switch "
+            "the machine on and off over Bluetooth."), parent)
         self._power = power
         self.bots = QComboBox()
-        self.bots.addItem("None", "")
+        self.bots.addItem(tr("None"), "")
         if address:
             self.bots.addItem(address, address)
             self.bots.setCurrentIndex(1)
         self.body.addWidget(self.bots)
-        self.search = QPushButton("Search for Bots")
+        self.search = QPushButton(tr("Search for Bots"))
         self.search.setAutoDefault(False)
         self.search.clicked.connect(self._search)
         self.body.addWidget(self.search)
-        self.body.addWidget(QLabel("Bot password (only if you set one)"))
+        self.body.addWidget(QLabel(tr("Bot password (only if you set one)")))
         self.password = QLineEdit(password)
         self.password.setEchoMode(QLineEdit.Password)
         self.body.addWidget(self.password)
-        self.add_button("Cancel", QDialog.Rejected)
-        self.add_button("Save", QDialog.Accepted, primary=True)
+        self.add_button(tr("Cancel"), QDialog.Rejected)
+        self.add_button(tr("Save"), QDialog.Accepted, primary=True)
         power.scanned.connect(self._found)
 
     def _search(self):
         self.search.setEnabled(False)
-        self.search.setText("Searching...")
+        self.search.setText(tr("Searching..."))
         self._power.scan()
 
     def _found(self, bots, error):
         self.search.setEnabled(True)
         if error:
-            self.search.setText("Bluetooth unavailable - try again")
+            self.search.setText(tr("Bluetooth unavailable - try again"))
             self.search.setToolTip(error)
             return
-        self.search.setText("Search again" if bots else "No Bot found - search again")
+        self.search.setText(tr("Search again") if bots else tr("No Bot found - search again"))
         current = self.bots.currentData()
         self.bots.clear()
-        self.bots.addItem("None", "")
+        self.bots.addItem(tr("None"), "")
         for b in bots:
-            self.bots.addItem(f"{b.address}   battery {b.battery}%   {b.rssi} dBm", b.address)
+            self.bots.addItem(f"{b.address}   {tr('battery')} {b.battery}%   {b.rssi} dBm", b.address)
         if current and self.bots.findData(current) < 0:
             self.bots.addItem(current, current)
         if current:

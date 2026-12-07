@@ -10,7 +10,7 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 - **Verify PCAPdroid with a real J.O.E. capture** — the setup guide recommends it (it records the phone's own traffic, no root) but the author's keys came from a router capture.
 - **Usage history**: snapshot the lifetime counters on each connect -> cups per day/week and "descaling due in ~N cups".
 - **Notification extras**: optional sound, "what to do" hint per blocking alert, click-to-open from the balloon (QSystemTrayIcon.messageClicked -> `_tray_show`).
-- **Romanian UI** option; **Home Assistant / REST** bridge (same idea as the Trellis API).
+- **Home Assistant / REST** bridge (same idea as the Trellis API).
 - **Mid-brew machine errors**: if `@TF` is pushed during a brew (not seen in the one logged brew) abort early instead of waiting for the 120 s timeout — needs a hardware test with a deliberately blocked machine.
 - **Machine-started brews** (on the machine / J.O.E.) push `@TB` + 5-byte `@TV:23228F..` messages the app ignores; could show "machine is brewing".
 

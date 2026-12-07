@@ -12,7 +12,7 @@ from PyQt5.QtWidgets import (
     QLabel, QPushButton, QSlider, QFrame, QStackedWidget,
     QGraphicsDropShadowEffect, QDialog, QScrollArea, QLineEdit, QSystemTrayIcon, QMenu, QAction,
 )
-from PyQt5.QtCore import Qt, QTimer, QPointF, QRectF, QUrl, pyqtSignal, QLockFile
+from PyQt5.QtCore import Qt, QTimer, QPointF, QRectF, QUrl, pyqtSignal, QLockFile, QProcess
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtGui import (
     QFont, QColor, QPainter, QPen, QPainterPath, QLinearGradient,
@@ -24,6 +24,7 @@ from jura_protocol import E4_PRODUCTS, Product
 from jura_wifi_v2 import WiFiV2Manager, MachineStatistics, DEFAULT_DONGLE_IP, DONGLE_PORT
 from switchbot_power import BotPower, BotSetupDialog
 from jura_dialogs import Dialog, ask, tell
+from jura_i18n import LANGUAGES, set_language, tr, tr_msg
 
 # ---------------------------------------------------------------------------
 # Theme
@@ -250,7 +251,7 @@ class TempToggle(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
-        for label, val in [("Low", 0), ("Normal", 1), ("High", 2)]:
+        for label, val in [(tr("Low"), 0), (tr("Normal"), 1), (tr("High"), 2)]:
             btn = QPushButton(label)
             btn.setFixedHeight(38)
             btn.setFixedWidth(60)   # 3x60 + 2x4 gaps = 188 <= card's 192 px inner width
@@ -344,6 +345,7 @@ class AlertPill(QFrame):
 
     def __init__(self, text, severity="info", parent=None):
         super().__init__(parent)
+        text = tr(text)
         fg, bg = self.SEVERITY_COLORS.get(severity, (TEXT_DIM, BG_ELEVATED))
         self.setStyleSheet(f"""
             QFrame {{
@@ -629,7 +631,7 @@ class BrewingAnimationWidget(QWidget):
             p.setPen(QColor(GOLD))
             p.setFont(make_font(14, QFont.DemiBold, spacing=1))
             p.drawText(QRectF(0, text_base + 6, w, 30), Qt.AlignCenter,
-                       "Enjoy your coffee!")
+                       tr("Enjoy your coffee!"))
         elif self._waiting and self._progress < 0.01:
             # Waiting for machine — pulsing "Preparing..."
             pulse = 0.5 + 0.5 * math.sin(self._frame * 0.06)
@@ -638,7 +640,7 @@ class BrewingAnimationWidget(QWidget):
             p.setPen(wait_color)
             p.setFont(make_font(13, QFont.DemiBold))
             p.drawText(QRectF(0, text_base + 6, w, 24), Qt.AlignCenter,
-                       "Preparing\u2026")
+                       tr("Preparing\u2026"))
         elif self._live_mode and self._progress < 0.02 and self._temperature > 0:
             # Heating/grinding phase — prominent pulsing display
             pulse = 0.5 + 0.5 * math.sin(self._frame * 0.08)
@@ -647,7 +649,7 @@ class BrewingAnimationWidget(QWidget):
             p.setPen(heat_color)
             p.setFont(make_font(13, QFont.DemiBold))
             p.drawText(QRectF(0, text_base + 4, w, 24), Qt.AlignCenter,
-                       "Heating up\u2026")
+                       tr("Heating up\u2026"))
             p.setPen(QColor(AMBER))
             p.setFont(make_font(11))
             p.drawText(QRectF(0, text_base + 26, w, 22), Qt.AlignCenter,
@@ -726,7 +728,7 @@ class ProductCard(QFrame):
         layout.addSpacing(16)
 
         # Product name
-        name = QLabel(product.name.upper())
+        name = QLabel(tr(product.name).upper())
         name.setFont(make_font(16, QFont.DemiBold, spacing=3))
         name.setStyleSheet(f"color: {TEXT}; background: transparent; border: none;")
         name.setAlignment(Qt.AlignCenter)
@@ -737,7 +739,7 @@ class ProductCard(QFrame):
         init_strength = prefs.get("strength", product.strength_default)
         self._strength = StrengthSelector(init_strength, max(product.strength_max, 1))
         if product.strength_max > 0:
-            str_label = QLabel("STRENGTH")
+            str_label = QLabel(tr("STRENGTH"))
             str_label.setFont(make_font(10, QFont.DemiBold, spacing=2))
             str_label.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
             layout.addWidget(str_label)
@@ -746,7 +748,7 @@ class ProductCard(QFrame):
             layout.addSpacing(18)
 
         # Volume
-        vol_label = QLabel("VOLUME")
+        vol_label = QLabel(tr("VOLUME"))
         vol_label.setFont(make_font(10, QFont.DemiBold, spacing=2))
         vol_label.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
         layout.addWidget(vol_label)
@@ -795,7 +797,7 @@ class ProductCard(QFrame):
         layout.addSpacing(18)
 
         # Temperature
-        temp_label = QLabel("TEMPERATURE")
+        temp_label = QLabel(tr("TEMPERATURE"))
         temp_label.setFont(make_font(10, QFont.DemiBold, spacing=2))
         temp_label.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
         layout.addWidget(temp_label)
@@ -807,7 +809,7 @@ class ProductCard(QFrame):
         layout.addSpacing(12)
 
         # Brew button
-        self._brew_btn = QPushButton("BREW")
+        self._brew_btn = QPushButton(tr("BREW"))
         self._brew_btn.setFixedHeight(54)
         self._brew_btn.setCursor(Qt.PointingHandCursor)
         self._brew_btn.setFont(make_font(12, QFont.Bold, spacing=3))
@@ -860,7 +862,7 @@ class ProductCard(QFrame):
             if self._brew_anim._active:
                 self._brew_anim.stop()
             self._stack.setCurrentIndex(0)
-            self._brew_btn.setText("BREW")
+            self._brew_btn.setText(tr("BREW"))
             self._brew_btn.setEnabled(True)
 
     def set_brew_locked(self, locked):
@@ -869,7 +871,7 @@ class ProductCard(QFrame):
 
     def _on_anim_done(self):
         self._stack.setCurrentIndex(0)
-        self._brew_btn.setText("BREW")
+        self._brew_btn.setText(tr("BREW"))
         self._brew_btn.setEnabled(True)
         self.brew_anim_finished.emit()
 
@@ -900,15 +902,15 @@ class BrewConfirmDialog(QDialog):
         lay.setContentsMargins(32, 28, 32, 24)
         lay.setSpacing(0)
 
-        title = QLabel(f"Brew {product_name}?")
+        title = QLabel(tr("Brew {}?").format(tr(product_name)))
         title.setFont(make_font(18, QFont.DemiBold, spacing=1))
         title.setStyleSheet(f"color: {TEXT}; background: transparent; border: none;")
         title.setAlignment(Qt.AlignCenter)
         lay.addWidget(title)
         lay.addSpacing(20)
 
-        temp_name = {0: "Low", 1: "Normal", 2: "High"}.get(temp, "Normal")
-        strength_text = f"Strength: {strength}/3    |    " if strength > 0 else ""
+        temp_name = {0: tr("Low"), 1: tr("Normal"), 2: tr("High")}.get(temp, "Normal")
+        strength_text = tr("Strength: {}/3").format(strength) + "    |    " if strength > 0 else ""
         details = QLabel(
             f"{strength_text}{volume_ml} ml    |    {temp_name}"
         )
@@ -920,7 +922,7 @@ class BrewConfirmDialog(QDialog):
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(14)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(tr("Cancel"))
         cancel.setFixedHeight(50)
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.setFont(make_font(12, QFont.DemiBold, spacing=1))
@@ -940,7 +942,7 @@ class BrewConfirmDialog(QDialog):
         cancel.clicked.connect(self.reject)
         btn_row.addWidget(cancel)
 
-        confirm = QPushButton("BREW")
+        confirm = QPushButton(tr("BREW"))
         confirm.setFixedHeight(50)
         confirm.setCursor(Qt.PointingHandCursor)
         confirm.setFont(make_font(12, QFont.Bold, spacing=3))
@@ -1005,7 +1007,7 @@ class SetupScreen(QWidget):
         brand.setStyleSheet(f"color: {GOLD}; border: none;")
         brand.setAlignment(Qt.AlignCenter)
         col.addWidget(brand)
-        title = QLabel("Pair with your coffee machine")
+        title = QLabel(tr("Pair with your coffee machine"))
         title.setFont(make_font(17, QFont.DemiBold))
         title.setStyleSheet(f"color: {TEXT}; border: none;")
         title.setAlignment(Qt.AlignCenter)
@@ -1013,36 +1015,36 @@ class SetupScreen(QWidget):
         col.addWidget(title)
         col.addSpacing(6)
         col.addWidget(self._text(
-            "One-time setup, about 5 minutes. The WiFi Connect dongle only talks to a "
+            tr("One-time setup, about 5 minutes. The WiFi Connect dongle only talks to a "
             "device that knows the key the J.O.E. phone app received when it was paired. "
-            "You'll read that key from a short recording of J.O.E. connecting to your machine.",
+            "You'll read that key from a short recording of J.O.E. connecting to your machine."),
             align=Qt.AlignCenter))
         col.addSpacing(18)
 
         col.addWidget(self._text(
-            "<b>Before you start</b><br>"
+            tr("<b>Before you start</b><br>"
             "\u2022 The machine is on, with the WiFi Connect (V2) dongle plugged in<br>"
             "\u2022 The J.O.E. app on your phone is already connected to it<br>"
-            "\u2022 This computer is on the same home network", color=TEXT))
+            "\u2022 This computer is on the same home network"), color=TEXT))
         col.addSpacing(16)
 
         # -- Step 1: record on the phone --
-        link = self._link_button("Open the PCAPdroid page", PCAPDROID_URL)
-        col.addWidget(self._step(1, "Record J.O.E. connecting (on your phone)", [
+        link = self._link_button(tr("Open the PCAPdroid page"), PCAPDROID_URL)
+        col.addWidget(self._step(1, tr("Record J.O.E. connecting (on your phone)"), [
             self._text(
-                "Install <b>PCAPdroid</b> (free, no root needed) from Google Play or F-Droid. "
+                tr("Install <b>PCAPdroid</b> (free, no root needed) from Google Play or F-Droid. "
                 "Open it and choose <b>J.O.E.</b> as the app to capture, then tap <b>Start</b>.<br>"
                 "Now open J.O.E. and wait until it shows your machine. Go back to PCAPdroid, "
-                "tap <b>Stop</b> and save the capture as a <b>.pcap</b> file."),
+                "tap <b>Stop</b> and save the capture as a <b>.pcap</b> file.")),
             link,
-            self._text("Wireshark or tcpdump on your router work too \u2014 see the full guide.", dim=True),
+            self._text(tr("Wireshark or tcpdump on your router work too \u2014 see the full guide."), dim=True),
         ]))
         col.addSpacing(10)
 
         # -- Step 2: bring the file over --
-        col.addWidget(self._step(2, "Copy the recording to this computer", [
-            self._text("Send it to yourself (email, a messaging app, cloud drive or a USB cable) "
-                       "and save it here, for example in your Downloads folder."),
+        col.addWidget(self._step(2, tr("Copy the recording to this computer"), [
+            self._text(tr("Send it to yourself (email, a messaging app, cloud drive or a USB cable) "
+                       "and save it here, for example in your Downloads folder.")),
         ]))
         col.addSpacing(10)
 
@@ -1052,18 +1054,18 @@ class SetupScreen(QWidget):
         tool = os.path.join(APP_DIR, "tools", "extract_hash.py")
         self._cmd_install = f'"{py}" -m pip install scapy'
         self._cmd_extract = f'"{py}" "{tool}" ~/Downloads/capture.pcap'
-        col.addWidget(self._step(3, "Read the key from the recording", [
-            self._text("In a terminal, run these two commands (the first one only once), "
-                       "using the name of your file:"),
+        col.addWidget(self._step(3, tr("Read the key from the recording"), [
+            self._text(tr("In a terminal, run these two commands (the first one only once), "
+                       "using the name of your file:")),
             self._command_box(self._cmd_install),
             self._command_box(self._cmd_extract),
-            self._text("It prints a 64-character <b>Auth hash</b>. Copy it.", dim=True),
+            self._text(tr("It prints a 64-character <b>Auth hash</b>. Copy it."), dim=True),
         ]))
         col.addSpacing(10)
 
         # -- Step 4: paste --
         self._hash_input = QLineEdit()
-        self._hash_input.setPlaceholderText("Paste the 64-character key here (e.g. 0123456789AB...)")
+        self._hash_input.setPlaceholderText(tr("Paste the 64-character key here (e.g. 0123456789AB...)"))
         self._hash_input.setFixedHeight(44)
         self._hash_input.setFont(make_font(11))
         self._hash_input.setStyleSheet(f"""
@@ -1078,7 +1080,7 @@ class SetupScreen(QWidget):
             QLineEdit:focus {{ border-color: {GOLD}; }}
         """)
         self._hash_input.returnPressed.connect(self._on_submit)
-        save_btn = QPushButton("SAVE && CONNECT")   # && = literal ampersand (a single & is a mnemonic marker)
+        save_btn = QPushButton(tr("SAVE && CONNECT"))   # && = literal ampersand (a single & is a mnemonic marker)
         save_btn.setFixedHeight(50)
         save_btn.setCursor(Qt.PointingHandCursor)
         save_btn.setFont(make_font(12, QFont.Bold, spacing=2))
@@ -1096,18 +1098,18 @@ class SetupScreen(QWidget):
         self._error_label.setFont(make_font(11))
         self._error_label.setStyleSheet(f"color: {RED}; border: none;")
         self._error_label.setWordWrap(True)
-        col.addWidget(self._step(4, "Paste the key and connect", [
+        col.addWidget(self._step(4, tr("Paste the key and connect"), [
             self._hash_input, save_btn, self._error_label,
         ]))
         col.addSpacing(14)
 
-        col.addWidget(self._link_button("Open the full step-by-step guide", GUIDE_URL), alignment=Qt.AlignCenter)
+        col.addWidget(self._link_button(tr("Open the full step-by-step guide"), GUIDE_URL), alignment=Qt.AlignCenter)
         col.addSpacing(6)
         col.addWidget(self._text(
-            "The key is stored only on this computer, in your settings folder, readable by you alone.",
+            tr("The key is stored only on this computer, in your settings folder, readable by you alone."),
             dim=True, align=Qt.AlignCenter))
         # only offered when there is a key to go back to
-        self.cancel_btn = self._link_button("Cancel, keep the current key", "")
+        self.cancel_btn = self._link_button(tr("Cancel, keep the current key"), "")
         self.cancel_btn.clicked.disconnect()
         self.cancel_btn.hide()
         col.addWidget(self.cancel_btn, alignment=Qt.AlignCenter)
@@ -1154,7 +1156,7 @@ class SetupScreen(QWidget):
         lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         lbl.setStyleSheet(f"color: {GOLD_LIGHT}; font-family: monospace; font-size: 12px; border: none;")
         lay.addWidget(lbl, stretch=1)
-        copy = QPushButton("Copy")
+        copy = QPushButton(tr("Copy"))
         copy.setCursor(Qt.PointingHandCursor)
         copy.setFixedSize(60, 30)
         copy.setStyleSheet(f"""
@@ -1165,8 +1167,8 @@ class SetupScreen(QWidget):
 
         def do_copy():
             QApplication.clipboard().setText(command)
-            copy.setText("Copied")
-            QTimer.singleShot(1500, lambda: copy.setText("Copy"))
+            copy.setText(tr("Copied"))
+            QTimer.singleShot(1500, lambda: copy.setText(tr("Copy")))
         copy.clicked.connect(do_copy)
         lay.addWidget(copy, alignment=Qt.AlignTop)
         return box
@@ -1205,13 +1207,13 @@ class SetupScreen(QWidget):
         cleaned = raw.replace(" ", "").replace(":", "").replace("-", "")
         if len(cleaned) != 64:
             self._error_label.setText(
-                f"The key must be exactly 64 hex characters (got {len(cleaned)})."
+                tr("The key must be exactly 64 hex characters (got {}).").format(len(cleaned))
             )
             return
         try:
             bytes.fromhex(cleaned)
         except ValueError:
-            self._error_label.setText("The key contains characters that are not hexadecimal (0-9, A-F).")
+            self._error_label.setText(tr("The key contains characters that are not hexadecimal (0-9, A-F)."))
             return
         self._error_label.setText("")
         self.hash_submitted.emit(cleaned.upper())
@@ -1244,7 +1246,7 @@ class ConnectionScreen(QWidget):
         center.addWidget(brand)
         center.addSpacing(6)
 
-        sub = QLabel("DESKTOP CONTROL")
+        sub = QLabel(tr("DESKTOP CONTROL"))
         sub.setFont(make_font(11, QFont.Normal, spacing=4))
         sub.setStyleSheet(f"color: {TEXT_DIM}; border: none;")
         sub.setAlignment(Qt.AlignCenter)
@@ -1275,7 +1277,7 @@ class ConnectionScreen(QWidget):
         ip_row.setAlignment(Qt.AlignCenter)
 
         self._ip_input = QLineEdit()
-        self._ip_input.setPlaceholderText(f"Dongle IP  (e.g. {DEFAULT_DONGLE_IP})")
+        self._ip_input.setPlaceholderText(tr("Dongle IP  (e.g. {})").format(DEFAULT_DONGLE_IP))
         self._ip_input.setFixedSize(230, 42)
         self._ip_input.setFont(make_font(12))
         self._ip_input.setStyleSheet(f"""
@@ -1290,8 +1292,8 @@ class ConnectionScreen(QWidget):
         """)
         ip_row.addWidget(self._ip_input)
 
-        self._connect_btn = QPushButton("CONNECT")
-        self._connect_btn.setFixedSize(100, 42)
+        self._connect_btn = QPushButton(tr("CONNECT"))
+        self._connect_btn.setFixedSize(140, 42)
         self._connect_btn.setCursor(Qt.PointingHandCursor)
         self._connect_btn.setFont(make_font(11, QFont.Bold, spacing=1))
         self._connect_btn.setStyleSheet(f"""
@@ -1309,7 +1311,7 @@ class ConnectionScreen(QWidget):
         center.addLayout(ip_row)
         center.addSpacing(22)
 
-        self._retry_btn = QPushButton("RETRY DISCOVERY")
+        self._retry_btn = QPushButton(tr("RETRY DISCOVERY"))
         self._retry_btn.setFixedSize(200, 38)
         self._retry_btn.setCursor(Qt.PointingHandCursor)
         self._retry_btn.setFont(make_font(10, QFont.DemiBold, spacing=1))
@@ -1330,7 +1332,7 @@ class ConnectionScreen(QWidget):
         center.addSpacing(10)
 
         # Optional SwitchBot: power button (only once a Bot is configured)
-        self.power_btn = QPushButton("TURN ON VIA SWITCHBOT")
+        self.power_btn = QPushButton(tr("TURN ON VIA SWITCHBOT"))
         self.power_btn.setFixedSize(300, 42)
         self.power_btn.setCursor(Qt.PointingHandCursor)
         self.power_btn.setFont(make_font(11, QFont.Bold, spacing=1))
@@ -1348,7 +1350,7 @@ class ConnectionScreen(QWidget):
         center.addWidget(self.power_btn, alignment=Qt.AlignCenter)
         center.addSpacing(6)
 
-        self.bot_setup_btn = QPushButton("SwitchBot setup (optional)")
+        self.bot_setup_btn = QPushButton(tr("SwitchBot setup (optional)"))
         self.bot_setup_btn.setCursor(Qt.PointingHandCursor)
         self.bot_setup_btn.setFont(make_font(10))
         self.bot_setup_btn.setStyleSheet(
@@ -1356,15 +1358,22 @@ class ConnectionScreen(QWidget):
             f"QPushButton:hover {{ color: {GOLD_LIGHT}; }}")
         center.addWidget(self.bot_setup_btn, alignment=Qt.AlignCenter)
 
-        self.change_key_btn = QPushButton("Change pairing key")
+        self.change_key_btn = QPushButton(tr("Change pairing key"))
         self.change_key_btn.setCursor(Qt.PointingHandCursor)
         self.change_key_btn.setFont(make_font(10))
         self.change_key_btn.setStyleSheet(self.bot_setup_btn.styleSheet())
         center.addWidget(self.change_key_btn, alignment=Qt.AlignCenter)
 
+        self.language_btn = QPushButton("English / Română")
+        self.language_btn.setCursor(Qt.PointingHandCursor)
+        self.language_btn.setFont(make_font(10))
+        self.language_btn.setStyleSheet(self.bot_setup_btn.styleSheet())
+        center.addWidget(self.language_btn, alignment=Qt.AlignCenter)
+
         # Initially hidden
         self._fallback_widgets = [self._ip_input, self._connect_btn, self._retry_btn,
-                                  self.bot_setup_btn, self.change_key_btn]
+                                  self.bot_setup_btn, self.change_key_btn,
+                                  self.language_btn]
         for w in self._fallback_widgets:
             w.hide()
 
@@ -1384,7 +1393,7 @@ class ConnectionScreen(QWidget):
         for w in self._fallback_widgets:
             w.hide()
 
-    def start_animation(self, base_text="Connecting"):
+    def start_animation(self, base_text=tr("Connecting")):
         self._anim_base_text = base_text
         self._dots = 0
         self._status.setText(base_text)
@@ -1412,10 +1421,10 @@ class ConnectionScreen(QWidget):
     def _on_manual_connect(self):
         ip = self._ip_input.text().strip()
         if not ip:
-            self._status.setText("Enter the dongle's IP address")
+            self._status.setText(tr("Enter the dongle's IP address"))
             self._status.setStyleSheet(f"color: {RED}; border: none;")
             return
-        self.start_animation("Connecting")
+        self.start_animation(tr("Connecting"))
         self.manual_connect.emit(ip, DONGLE_PORT)
 
 
@@ -1454,7 +1463,7 @@ class StatCounterCard(QFrame):
         lay.addWidget(self._num)
         lay.addSpacing(4)
 
-        name = QLabel(product_name.upper())
+        name = QLabel(tr(product_name).upper())
         name.setFont(make_font(9, QFont.DemiBold, spacing=2))
         name.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
         name.setAlignment(Qt.AlignCenter)
@@ -1481,7 +1490,7 @@ class MaintenanceBar(QWidget):
         # Top row: label + percentage + count
         top = QHBoxLayout()
         top.setSpacing(0)
-        lbl = QLabel(label)
+        lbl = QLabel(tr(label))
         lbl.setFont(make_font(11, QFont.DemiBold))
         lbl.setStyleSheet(f"color: {TEXT}; border: none;")
         top.addWidget(lbl)
@@ -1508,7 +1517,7 @@ class MaintenanceBar(QWidget):
         self._pct = pct
         self._count = count
         if pct < 0:
-            self._pct_label.setText("N/A")
+            self._pct_label.setText(tr("N/A"))
             self._pct_label.setStyleSheet(f"color: {TEXT_DIM}; border: none;")
             self._count_label.setText("")
             self._bar.setStyleSheet(f"""
@@ -1523,9 +1532,9 @@ class MaintenanceBar(QWidget):
             # clean=0%/descale=0% with no alert the day after a full service.
             due = pct >= 100
             color = RED if due else (AMBER if pct >= 75 else GREEN)
-            self._pct_label.setText(f"{pct}% — due" if due else f"{pct}%")
+            self._pct_label.setText(tr("{}% — due").format(pct) if due else f"{pct}%")
             self._pct_label.setStyleSheet(f"color: {color}; border: none;")
-            self._count_label.setText(f"{count} cycle{'s' if count != 1 else ''}")
+            self._count_label.setText(tr("1 cycle") if count == 1 else tr("{} cycles").format(count))
             # Gradient stops must be non-decreasing: at low pct the old
             # `max(pct/100, 0.01)` fill stop landed AFTER the `pct/100 + 0.005`
             # border stop, which Qt renders as a smeared, nearly full bar.
@@ -1601,13 +1610,13 @@ class StatisticsScreen(QWidget):
         h_lay.addWidget(brand)
         h_lay.addSpacing(12)
 
-        title = QLabel("STATISTICS & MAINTENANCE")
+        title = QLabel(tr("STATISTICS & MAINTENANCE"))
         title.setFont(make_font(11, QFont.Normal, spacing=3))
         title.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
         h_lay.addWidget(title)
         h_lay.addStretch()
 
-        self._refresh_btn = QPushButton("REFRESH")
+        self._refresh_btn = QPushButton(tr("REFRESH"))
         self._refresh_btn.setFixedHeight(40)
         self._refresh_btn.setCursor(Qt.PointingHandCursor)
         self._refresh_btn.setFont(make_font(11, QFont.DemiBold, spacing=1))
@@ -1640,7 +1649,7 @@ class StatisticsScreen(QWidget):
         c_lay.setSpacing(0)
 
         # -- Beverages section --
-        bev_label = QLabel("B E V E R A G E S")
+        bev_label = QLabel(tr("B E V E R A G E S"))
         bev_label.setFont(make_font(10, QFont.DemiBold, spacing=4))
         bev_label.setStyleSheet(f"color: {TEXT_DIM}; border: none;")
         bev_label.setAlignment(Qt.AlignCenter)
@@ -1675,7 +1684,7 @@ class StatisticsScreen(QWidget):
         c_lay.addSpacing(36)
 
         # -- Maintenance section --
-        maint_label = QLabel("M A I N T E N A N C E")
+        maint_label = QLabel(tr("M A I N T E N A N C E"))
         maint_label.setFont(make_font(10, QFont.DemiBold, spacing=4))
         maint_label.setStyleSheet(f"color: {TEXT_DIM}; border: none;")
         maint_label.setAlignment(Qt.AlignCenter)
@@ -1688,9 +1697,9 @@ class StatisticsScreen(QWidget):
         bars_lay.setContentsMargins(0, 0, 0, 0)
         bars_lay.setSpacing(16)
 
-        self._clean_bar = MaintenanceBar("Cleaning")
-        self._descale_bar = MaintenanceBar("Descaling")
-        self._filter_bar = MaintenanceBar("Filter")
+        self._clean_bar = MaintenanceBar(tr("Cleaning"))
+        self._descale_bar = MaintenanceBar(tr("Descaling"))
+        self._filter_bar = MaintenanceBar(tr("Filter"))
         bars_lay.addWidget(self._clean_bar)
         bars_lay.addWidget(self._descale_bar)
         bars_lay.addWidget(self._filter_bar)
@@ -1719,7 +1728,7 @@ class StatisticsScreen(QWidget):
         self._refresh_btn.clicked.connect(handler)
 
     def show_loading(self):
-        self._status_label.setText("Loading statistics")
+        self._status_label.setText(tr("Loading statistics"))
         self._status_label.setStyleSheet(f"color: {GOLD}; border: none;")
         self._refresh_btn.setEnabled(False)
         self._load_dots = 0
@@ -1735,12 +1744,12 @@ class StatisticsScreen(QWidget):
 
     def _animate_loading(self):
         self._load_dots = (self._load_dots + 1) % 4
-        self._status_label.setText("Loading statistics" + "." * self._load_dots)
+        self._status_label.setText(tr("Loading statistics") + "." * self._load_dots)
 
     def update_statistics(self, stats: MachineStatistics):
         if (stats.total_products == 0 and stats.cleaning_pct < 0
                 and stats.descaling_pct < 0):
-            self.show_message("Could not read the statistics. Try Refresh.")
+            self.show_message(tr("Could not read the statistics. Try Refresh."))
             return
         self._stats = stats
         self._load_timer.stop()
@@ -1751,9 +1760,9 @@ class StatisticsScreen(QWidget):
         self._coffee_card.set_count(stats.coffee_count)
         self._hotwater_card.set_count(stats.hotwater_count)
         self._total_label.setText(
-            f"Total: {stats.total_products:,} beverages"
+            tr("Total: {} beverages").format(f"{stats.total_products:,}")
             if stats.total_products > 0
-            else "Total: \u2014"
+            else tr("Total: \u2014")
         )
 
         # Maintenance bars
@@ -1763,7 +1772,7 @@ class StatisticsScreen(QWidget):
 
         import datetime
         now = datetime.datetime.now().strftime("%H:%M")
-        self._status_label.setText(f"Last refreshed at {now}")
+        self._status_label.setText(tr("Last refreshed at {}").format(now))
         self._status_label.setStyleSheet(f"color: {TEXT_DIM}; border: none;")
 
 
@@ -1814,13 +1823,13 @@ class DashboardScreen(QWidget):
         self._led = StatusLED()
         h_lay.addWidget(self._led)
         h_lay.addSpacing(8)
-        self._conn_label = QLabel("Connected")
+        self._conn_label = QLabel(tr("Connected"))
         self._conn_label.setFont(make_font(11))
         self._conn_label.setStyleSheet(f"color: {GREEN}; background: transparent; border: none;")
         h_lay.addWidget(self._conn_label)
         h_lay.addSpacing(16)
 
-        stats_btn = QPushButton("Statistics")
+        stats_btn = QPushButton(tr("Statistics"))
         stats_btn.setFixedHeight(40)
         stats_btn.setCursor(Qt.PointingHandCursor)
         stats_btn.setFont(make_font(11, QFont.DemiBold))
@@ -1842,7 +1851,7 @@ class DashboardScreen(QWidget):
         h_lay.addWidget(stats_btn)
         h_lay.addSpacing(8)
 
-        self.power_btn = QPushButton("Turn off")
+        self.power_btn = QPushButton(tr("Turn off"))
         self.power_btn.setFixedHeight(40)
         self.power_btn.setCursor(Qt.PointingHandCursor)
         self.power_btn.setFont(make_font(11, QFont.DemiBold))
@@ -1861,7 +1870,7 @@ class DashboardScreen(QWidget):
         h_lay.addWidget(self.power_btn)
         h_lay.addSpacing(8)
 
-        disc_btn = QPushButton("Disconnect")
+        disc_btn = QPushButton(tr("Disconnect"))
         disc_btn.setFixedHeight(40)
         disc_btn.setCursor(Qt.PointingHandCursor)
         disc_btn.setFont(make_font(11, QFont.DemiBold))
@@ -1924,7 +1933,7 @@ class DashboardScreen(QWidget):
         self._alert_layout.setContentsMargins(32, 8, 32, 8)
         self._alert_layout.setSpacing(8)
 
-        status_icon = QLabel("STATUS")
+        status_icon = QLabel(tr("STATUS"))
         status_icon.setFont(make_font(9, QFont.DemiBold, spacing=2))
         status_icon.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
         self._alert_layout.addWidget(status_icon)
@@ -1952,7 +1961,7 @@ class DashboardScreen(QWidget):
 
     def _on_card_brew(self, code, strength, vol_ml, step, temp):
         product_name = next(
-            (p.name for p in E4_PRODUCTS if p.code == code), "Coffee"
+            (p.name for p in E4_PRODUCTS if p.code == code), tr("Coffee")
         )
         dlg = BrewConfirmDialog(product_name, strength, vol_ml, temp, self)
         dlg.move(
@@ -1975,12 +1984,12 @@ class DashboardScreen(QWidget):
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brew_locked(True)
-        self._show_toast("Sending to machine\u2026", AMBER)
+        self._show_toast(tr("Sending to machine\u2026"), AMBER)
 
     def show_error(self, msg):
         """Toast an error WITHOUT touching card state (use when a brew is
         legitimately still running, so its animation must not be reset)."""
-        self._show_toast(msg, RED)
+        self._show_toast(tr_msg(msg), RED)
 
     def set_machine_info(self, info):
         short = info[:40] if len(info) > 40 else info
@@ -1988,12 +1997,12 @@ class DashboardScreen(QWidget):
 
     def set_connected(self):
         self._led.set_connected()
-        self._conn_label.setText("Connected")
+        self._conn_label.setText(tr("Connected"))
         self._conn_label.setStyleSheet(f"color: {GREEN}; background: transparent; border: none;")
 
     def set_disconnected(self):
         self._led.set_disconnected()
-        self._conn_label.setText("Disconnected")
+        self._conn_label.setText(tr("Disconnected"))
         self._conn_label.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
 
     def set_standby(self, standby):
@@ -2001,14 +2010,14 @@ class DashboardScreen(QWidget):
             self.set_connected()
             return
         self._led.set_disconnected()
-        self._conn_label.setText("Machine off")
+        self._conn_label.setText(tr("Machine off"))
         self._conn_label.setStyleSheet(f"color: {TEXT_MID}; background: transparent; border: none;")
 
     def set_reconnecting(self, attempt=0):
         self._led.set_warning()
         self._conn_label.setText(
-            "Reconnecting..." if attempt < 3
-            else f"Unreachable (retry {attempt})"
+            tr("Reconnecting...") if attempt < 3
+            else tr("Unreachable (retry {})").format(attempt)
         )
         self._conn_label.setStyleSheet(f"color: {AMBER}; background: transparent; border: none;")
 
@@ -2026,7 +2035,7 @@ class DashboardScreen(QWidget):
                 item.widget().deleteLater()
 
         if not alerts:
-            pill = AlertPill("All clear", "success")
+            pill = AlertPill(tr("All clear"), "success")
             self._alert_layout.insertWidget(2, pill)
         else:
             for _, name, severity in alerts:
@@ -2042,7 +2051,7 @@ class DashboardScreen(QWidget):
             if code is not None and card._product.code == code:
                 card.set_brewing(True)
                 self._brewing_card_idx = i
-        self._show_toast("Brewing started!", GREEN)
+        self._show_toast(tr("Brewing started!"), GREEN)
 
     def on_brew_progress(self, percent, temperature):
         """Forward live brew progress to the active card's animation only."""
@@ -2051,7 +2060,7 @@ class DashboardScreen(QWidget):
             card._brew_anim.set_live_progress(percent, temperature)
 
     def on_brew_error(self, msg):
-        self._show_toast(f"Brew failed: {msg}", RED)
+        self._show_toast(tr("Brew failed: {}").format(tr_msg(msg)), RED)
         self._pending_brew_code = None
         self._brewing_card_idx = None
         for card in self._cards:
@@ -2068,7 +2077,7 @@ class DashboardScreen(QWidget):
 
     def _on_brew_anim_finished(self):
         """Active card's animation completed — show enjoy toast, unlock other cards."""
-        self._show_toast("Enjoy your coffee!", GOLD)
+        self._show_toast(tr("Enjoy your coffee!"), GOLD)
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brew_locked(False)
@@ -2269,7 +2278,7 @@ def new_alert_notifications(alerts, already):
     time: an alert is announced once when it appears, again only after it went
     away and came back (no repeat every 4 s poll)."""
     current = {bit for bit, _, _ in alerts if bit in NOTIFY_ALERTS}
-    return [NOTIFY_ALERTS[b] for b in sorted(current - already)], current
+    return [tr(NOTIFY_ALERTS[b]) for b in sorted(current - already)], current
 
 
 # Auto-reconnect never gives up (the machine may simply be switched off or
@@ -2293,6 +2302,7 @@ class JuraApp(QMainWindow):
         self.setStyleSheet(STYLESHEET)
 
         self._settings = Settings()
+        set_language(self._settings.get("language", "auto"))
         self._wifi = WiFiV2Manager()
         self._user_disconnect = False
         self._reconnecting = False
@@ -2331,6 +2341,7 @@ class JuraApp(QMainWindow):
         self._conn_screen.manual_connect.connect(self._on_manual_connect)
         self._conn_screen.retry_requested.connect(self._on_retry)
         self._conn_screen.change_key_btn.clicked.connect(self._on_change_key)
+        self._conn_screen.language_btn.clicked.connect(self._on_language_link)
         self._setup_screen.cancel_btn.clicked.connect(
             lambda: self._stack.setCurrentWidget(self._conn_screen))
 
@@ -2441,7 +2452,7 @@ class JuraApp(QMainWindow):
             }}
         """)
 
-        show_action = QAction("Show Window", self)
+        show_action = QAction(tr("Show Window"), self)
         show_action.triggered.connect(self._tray_show)
         menu.addAction(show_action)
         menu.addSeparator()
@@ -2451,38 +2462,45 @@ class JuraApp(QMainWindow):
         self._tray_power.setVisible(False)
         menu.addAction(self._tray_power)
 
-        self._tray_espresso = QAction("Brew Espresso", self)
+        self._tray_espresso = QAction(tr("Brew Espresso"), self)
         self._tray_espresso.triggered.connect(lambda: self._tray_brew(0x02))
         menu.addAction(self._tray_espresso)
 
-        self._tray_coffee = QAction("Brew Coffee", self)
+        self._tray_coffee = QAction(tr("Brew Coffee"), self)
         self._tray_coffee.triggered.connect(lambda: self._tray_brew(0x03))
         menu.addAction(self._tray_coffee)
 
-        self._tray_hotwater = QAction("Brew Hot Water", self)
+        self._tray_hotwater = QAction(tr("Brew Hot Water"), self)
         self._tray_hotwater.triggered.connect(lambda: self._tray_brew(0x0D))
         menu.addAction(self._tray_hotwater)
 
         menu.addSeparator()
-        self._tray_notify = QAction("Notifications", self)
+        self._tray_notify = QAction(tr("Notifications"), self)
         self._tray_notify.setCheckable(True)
         self._tray_notify.setChecked(self._notifications_enabled())
         self._tray_notify.toggled.connect(self._on_notify_toggled)
         menu.addAction(self._tray_notify)
-        self._tray_autostart = QAction("Start at login", self)
+        self._tray_autostart = QAction(tr("Start at login"), self)
         self._tray_autostart.setCheckable(True)
         self._tray_autostart.setChecked(autostart_enabled())
         self._tray_autostart.toggled.connect(set_autostart)
         menu.addAction(self._tray_autostart)
-        bot_setup = QAction("SwitchBot setup...", self)
+        language_menu = menu.addMenu(tr("Language"))
+        current = self._settings.get("language", "auto")
+        for code, name in LANGUAGES:
+            choice = language_menu.addAction(name)
+            choice.setCheckable(True)
+            choice.setChecked(code == current)
+            choice.triggered.connect(lambda _, c=code: self._on_language(c))
+        bot_setup = QAction(tr("SwitchBot setup..."), self)
         bot_setup.triggered.connect(self._on_bot_setup)
         menu.addAction(bot_setup)
-        self._tray_status = QAction("Not connected", self)
+        self._tray_status = QAction(tr("Not connected"), self)
         self._tray_status.setEnabled(False)
         menu.addAction(self._tray_status)
         menu.addSeparator()
 
-        quit_action = QAction("Quit", self)
+        quit_action = QAction(tr("Quit"), self)
         quit_action.triggered.connect(self._tray_quit)
         menu.addAction(quit_action)
 
@@ -2516,8 +2534,8 @@ class JuraApp(QMainWindow):
                 and not self._switched_off):
             self._lost_notified = True
             self._notify(
-                "Lost connection to the machine",
-                "It may be switched off or out of range. Still trying to reconnect.",
+                tr("Lost connection to the machine"),
+                tr("It may be switched off or out of range. Still trying to reconnect."),
                 QSystemTrayIcon.Warning,
             )
 
@@ -2528,7 +2546,7 @@ class JuraApp(QMainWindow):
         for action in (self._tray_espresso, self._tray_coffee, self._tray_hotwater):
             action.setEnabled(connected and self._status_on is not False)
         if self._power is None:
-            self._tray_status.setText("Connected" if connected else "Not connected")
+            self._tray_status.setText(tr("Connected") if connected else tr("Not connected"))
         else:
             self._update_tooltip(connected)
 
@@ -2582,14 +2600,16 @@ class JuraApp(QMainWindow):
         configured = bool(self._settings.get("switchbot_address"))
         turn_on = power.target_on if power.busy else (
             not connected or self._status_on is False)
+        verb = "on" if turn_on else "off"
         if power.busy:
-            text = "Turning on..." if turn_on else "Turning off..."
+            busy = tr("Turning on...") if turn_on else tr("Turning off...")
+            labels = (tr(busy).upper(), tr(busy), tr(busy))
         else:
-            text = "Turn machine on" if turn_on else "Turn machine off"
-        short = text.replace(" machine", "")
-        self._conn_screen.power_btn.setText(f"{short} via SwitchBot".upper())
-        self._dashboard.power_btn.setText(f"{short} (SwitchBot)")
-        text = f"{text} (SwitchBot)"
+            labels = (tr(f"TURN {verb.upper()} VIA SWITCHBOT"), tr(f"Turn {verb} (SwitchBot)"),
+                      tr(f"Turn machine {verb} (SwitchBot)"))
+        self._conn_screen.power_btn.setText(labels[0])
+        self._dashboard.power_btn.setText(labels[1])
+        text = labels[2]
         for button in (self._conn_screen.power_btn, self._dashboard.power_btn):
             button.setVisible(configured)
             button.setEnabled(not power.busy)
@@ -2614,7 +2634,7 @@ class JuraApp(QMainWindow):
                 and not self._wifi.is_connected and not self._reconnecting
                 and not self._offline_by_user and self._wifi._auth_hash
                 and self._stack.currentWidget() is self._conn_screen):
-            self._conn_screen.start_animation("Connecting")
+            self._conn_screen.start_animation(tr("Connecting"))
             QTimer.singleShot(3000, self._auto_connect)
 
     def _update_tooltip(self, connected=None):
@@ -2624,17 +2644,17 @@ class JuraApp(QMainWindow):
         if connected is None:
             connected = self._wifi.is_connected
         if self._power.busy:
-            state = "Turning on..." if self._power.target_on else "Turning off..."
+            state = tr("Turning on...") if self._power.target_on else tr("Turning off...")
             lines = [state]
         elif connected and self._status_on is False:
-            lines = ["Machine: OFF (standby)"]
+            lines = [tr("Machine: OFF (standby)")]
         elif connected:
-            lines = ["Machine: ON (connected)"]
-            lines += [name for _, name, _ in self._last_alerts or []]
+            lines = [tr("Machine: ON (connected)")]
+            lines += [tr(name) for _, name, _ in self._last_alerts or []]
         elif self._machine_on is None:
-            lines = ["Machine: checking..."]
+            lines = [tr("Machine: checking...")]
         else:
-            lines = ["Machine: not connected" if self._machine_on else "Machine: OFF"]
+            lines = [tr("Machine: not connected") if self._machine_on else tr("Machine: OFF")]
         self._tray.setToolTip("\n".join(["JURA E4"] + lines))
         self._tray_status.setText(lines[0])
 
@@ -2648,15 +2668,15 @@ class JuraApp(QMainWindow):
             self._tray_show()
             tell(
                 self, "SwitchBot",
-                "Connect to the machine once first, so the app can tell whether it is on.")
+                tr("Connect to the machine once first, so the app can tell whether it is on."))
             return
         if not turn_on:
             if self._wifi.is_brewing:
-                self._dashboard.show_error("Wait for the brew to finish")
+                self._dashboard.show_error(tr("Wait for the brew to finish"))
                 return
             self._tray_show()
-            if not ask(self, "Turn the machine off?", "The SwitchBot will press the power button.",
-                       "Turn off", "Cancel"):
+            if not ask(self, tr("Turn the machine off?"), tr("The SwitchBot will press the power button."),
+                       tr("Turn off"), tr("Cancel")):
                 return
             if self._wifi.is_brewing or self._power.busy:
                 return
@@ -2675,19 +2695,19 @@ class JuraApp(QMainWindow):
             # reachable but no status yet: connect, then the button knows
             self._switched_off = False
             self._connect_after_power_on()
-            self._notify("SwitchBot", "Checking the machine first. Try again once connected.")
+            self._notify("SwitchBot", tr("Checking the machine first. Try again once connected."))
         if outcome in ("turned_on", "already_on"):
             self._switched_off = False
             self._connect_after_power_on()
         if outcome in ("error", "no_response"):
             self._switched_off = False
-            text = detail or "The Bot pressed, but the machine did not change state."
+            text = tr_msg(detail) if detail else tr("The Bot pressed, but the machine did not change state.")
             if self._window_in_use():
                 tell(self, "SwitchBot", text)
             else:
                 self._notify("SwitchBot", text, QSystemTrayIcon.Warning)
         elif outcome in ("turned_on", "turned_off") and not self._window_in_use():
-            self._notify("SwitchBot", "Machine switched " + outcome.rsplit("_", 1)[1] + ".")
+            self._notify("SwitchBot", tr("Machine switched " + outcome.rsplit("_", 1)[1] + "."))
 
     def _connect_after_power_on(self):
         self._offline_by_user = False
@@ -2700,7 +2720,7 @@ class JuraApp(QMainWindow):
                 self._reconnect_timer.start(3000)
             return
         self._stack.setCurrentWidget(self._conn_screen)
-        self._conn_screen.start_animation("Connecting")
+        self._conn_screen.start_animation(tr("Connecting"))
         QTimer.singleShot(3000, self._auto_connect)   # the dongle needs a moment
 
     def _on_bot_setup(self, *_):
@@ -2718,6 +2738,21 @@ class JuraApp(QMainWindow):
     # ======================================================================
     # Setup
     # ======================================================================
+
+    def _on_language_link(self, *_):
+        self._on_language("en" if tr("Quit") != "Quit" else "ro")
+
+    def _on_language(self, code):
+        self._settings.set("language", code)
+        self._settings.save()
+        self._tray_show()
+        if ask(self, "JURA", tr("Restart the app to apply the language?"),
+               tr("Restart"), tr("Later")):
+            # started after the single-instance lock has been released
+            QApplication.instance().aboutToQuit.connect(
+                lambda: QProcess.startDetached(sys.executable, [os.path.abspath(__file__)]))
+            self._tray_quit()
+            QApplication.instance().quit()
 
     def _on_change_key(self, *_):
         self._reconnecting = False
@@ -2742,10 +2777,10 @@ class JuraApp(QMainWindow):
         self._tried_scan = False
         saved_ip = self._settings.get("dongle_ip")
         if saved_ip:
-            self._conn_screen.start_animation("Connecting")
+            self._conn_screen.start_animation(tr("Connecting"))
             self._wifi.connect_machine(saved_ip)
         else:
-            self._conn_screen.start_animation("Discovering machine")
+            self._conn_screen.start_animation(tr("Discovering machine"))
             self._wifi.scan()
 
     def _on_scan_finished(self, devices):
@@ -2753,17 +2788,17 @@ class JuraApp(QMainWindow):
             return
         if devices:
             dev = devices[0]
-            self._conn_screen.start_animation("Connecting")
+            self._conn_screen.start_animation(tr("Connecting"))
             self._wifi.connect_machine(dev.ip, dev.port)
         else:
             text = (
-                "No JURA machine found on the network.\n"
+                tr("No JURA machine found on the network.\n"
                 "Make sure the WiFi Connect dongle is plugged in\n"
-                "and the machine is powered on."
+                "and the machine is powered on.")
             )
             err = self._last_connect_error
             if err:
-                text += f"\n\nLast connection attempt: {err}"
+                text += "\n\n" + tr("Last connection attempt: {}").format(tr_msg(err))
             self._conn_screen.show_fallback(
                 text, self._settings.get("dongle_ip", DEFAULT_DONGLE_IP)
             )
@@ -2774,7 +2809,7 @@ class JuraApp(QMainWindow):
 
     def _on_retry(self):
         self._offline_by_user = False
-        self._conn_screen.start_animation("Discovering machine")
+        self._conn_screen.start_animation(tr("Discovering machine"))
         self._wifi.scan()
 
     # ======================================================================
@@ -2821,13 +2856,13 @@ class JuraApp(QMainWindow):
         if not self._tried_scan:
             self._last_connect_error = msg
             self._tried_scan = True
-            self._conn_screen.start_animation("Discovering machine")
+            self._conn_screen.start_animation(tr("Discovering machine"))
             self._wifi.scan()
             return
 
         # All attempts exhausted — show manual fallback
         self._conn_screen.show_fallback(
-            f"Connection failed: {msg}",
+            tr("Connection failed: {}").format(tr_msg(msg)),
             self._settings.get("dongle_ip", DEFAULT_DONGLE_IP),
         )
 
@@ -2847,7 +2882,7 @@ class JuraApp(QMainWindow):
             self._lost_notified = False
             self._dashboard.set_disconnected()
             self._stack.setCurrentWidget(self._conn_screen)
-            self._conn_screen.show_status("Disconnected", AMBER)
+            self._conn_screen.show_status(tr("Disconnected"), AMBER)
             for w in self._conn_screen._fallback_widgets:
                 w.show()
             self._conn_screen._ip_input.setText(
@@ -2888,16 +2923,16 @@ class JuraApp(QMainWindow):
     def _on_brew(self, code, strength, vol_ml, step, temp):
         if self._wifi.is_brewing:
             # Toast only: on_brew_error would reset the running brew's card.
-            self._dashboard.show_error("A brew is already in progress")
+            self._dashboard.show_error(tr("A brew is already in progress"))
             return
         blockers = self._brew_blockers(code)
         if blockers:
-            self._dashboard.on_brew_error("Fix first: " + ", ".join(blockers))
+            self._dashboard.on_brew_error(tr("Fix first: {}").format(", ".join(tr(b) for b in blockers)))
             return
         self._brew_timer.stop()  # Cancel any stale brew-clear from old status polls
         # Save preferences
         product = next((p for p in E4_PRODUCTS if p.code == code), None)
-        self._brew_name = product.name if product else "Coffee"
+        self._brew_name = product.name if product else tr("Coffee")
         self._brew_notified = False
         if product:
             self._settings.set_product(product.name, strength, vol_ml, temp)
@@ -2934,9 +2969,9 @@ class JuraApp(QMainWindow):
         msgs, self._notified_bits = new_alert_notifications(alerts, self._notified_bits)
         if self._status_on and self._lost_notified:
             self._lost_notified = False
-            self._notify("Machine back online", "Connection to the JURA E4 restored.")
+            self._notify(tr("Machine back online"), tr("Connection to the JURA E4 restored."))
         if msgs and self._status_on:   # nothing to fix on a machine that is off
-            self._notify("Machine needs attention", "\n".join(msgs), QSystemTrayIcon.Warning)
+            self._notify(tr("Machine needs attention"), "\n".join(msgs), QSystemTrayIcon.Warning)
         self._dashboard.update_alerts(alerts)
         self._update_tooltip(True)
         if any(bit == 31 for bit, _, _ in alerts):
@@ -2966,16 +3001,16 @@ class JuraApp(QMainWindow):
             if not self._brew_notified:   # 100% can arrive twice (full + short @TV)
                 self._brew_notified = True
                 if not self._window_in_use():
-                    self._notify(f"{self._brew_name or 'Coffee'} is ready", "Enjoy your coffee!")
+                    self._notify(tr("{} is ready").format(tr(self._brew_name or tr("Coffee"))), tr("Enjoy your coffee!"))
 
     def _on_brew_error(self, msg):
         self._dashboard.on_brew_error(msg)
         self._brew_safety_timer.stop()
         if not self._window_in_use():
-            self._notify("Brew failed", msg, QSystemTrayIcon.Warning)
+            self._notify(tr("Brew failed"), tr_msg(msg), QSystemTrayIcon.Warning)
 
     def _on_brew_timeout(self):
-        self._dashboard.on_brew_error("Brew timed out (120s)")
+        self._dashboard.on_brew_error(tr("Brew timed out (120s)"))
         self._dashboard.on_brew_status_clear()
 
     def _on_brew_stale_alert_timeout(self):
@@ -3003,9 +3038,9 @@ class JuraApp(QMainWindow):
         silently no-ops while brewing/disconnected, which used to leave the
         screen on "Loading statistics..." forever."""
         if self._wifi.is_brewing:
-            return "Cannot read statistics while brewing"
+            return tr("Cannot read statistics while brewing")
         if not self._wifi.is_connected:
-            return "Not connected to the machine"
+            return tr("Not connected to the machine")
         return None
 
     def _on_show_stats(self):
@@ -3039,7 +3074,7 @@ class JuraApp(QMainWindow):
             if not self._told_background:
                 self._told_background = True
                 self._notify("JURA Desktop Control",
-                             "Running in the background. Right-click the tray icon for options.")
+                             tr("Running in the background. Right-click the tray icon for options."))
             return
         # Actually quitting
         self._reconnect_timer.stop()
