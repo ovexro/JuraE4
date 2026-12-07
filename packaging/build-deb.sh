@@ -27,7 +27,7 @@ echo "Building ${PKG} ${VERSION}..."
 # --- App files -> /opt/jura-desktop ------------------------------------
 APPDIR="$STAGE/opt/jura-desktop"
 mkdir -p "$APPDIR/tools"
-cp jura_app.py jura_wifi_v2.py jura_protocol.py switchbot_power.py switchbot_ble.py "$APPDIR/"
+cp jura_app.py jura_wifi_v2.py jura_protocol.py switchbot_power.py switchbot_ble.py jura_theme.py jura_dialogs.py "$APPDIR/"
 # The working copy of jura_wifi_v2.py may hold the maintainer's real dongle key
 # (hidden from git with --assume-unchanged). It must never reach a package.
 sed -i -E 's/^AUTH_HASH[[:space:]]*=.*/AUTH_HASH = ""  # set in the app on first launch/' "$APPDIR/jura_wifi_v2.py"

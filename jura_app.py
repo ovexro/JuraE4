@@ -11,7 +11,6 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QSlider, QFrame, QStackedWidget,
     QGraphicsDropShadowEffect, QDialog, QScrollArea, QLineEdit, QSystemTrayIcon, QMenu, QAction,
-    QMessageBox,
 )
 from PyQt5.QtCore import Qt, QTimer, QPointF, QRectF, QUrl, pyqtSignal, QLockFile
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
@@ -24,27 +23,16 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 from jura_protocol import E4_PRODUCTS, Product
 from jura_wifi_v2 import WiFiV2Manager, MachineStatistics, DEFAULT_DONGLE_IP, DONGLE_PORT
 from switchbot_power import BotPower, BotSetupDialog
+from jura_dialogs import Dialog, ask, tell
 
 # ---------------------------------------------------------------------------
 # Theme
 # ---------------------------------------------------------------------------
 
-BG           = "#0b0b13"
-BG_ELEVATED  = "#111120"
-BG_CARD      = "#161628"
-BG_CARD_HVR  = "#1c1c34"
-BORDER       = "#252540"
-GOLD         = "#c8a662"
-GOLD_LIGHT   = "#dcc088"
-GOLD_DARK    = "#957840"
-GOLD_DIMMED  = "#6e5c30"
-TEXT         = "#ede4d4"
-TEXT_DIM     = "#6e6e82"
-TEXT_MID     = "#a3a3b8"   # secondary text that must stay readable (labels, ghost buttons)
-TEXT_DARK    = "#0b0b13"
-GREEN        = "#5ec96a"
-AMBER        = "#e8a830"
-RED          = "#d84040"
+from jura_theme import (  # noqa: F401
+    BG, BG_ELEVATED, BG_CARD, BG_CARD_HVR, BORDER, GOLD, GOLD_LIGHT, GOLD_DARK,
+    GOLD_DIMMED, TEXT, TEXT_DIM, TEXT_MID, TEXT_DARK, GREEN, AMBER, RED,
+)
 
 # Brewing animation colors
 COFFEE_DARK  = "#2c1810"
@@ -2658,7 +2646,7 @@ class JuraApp(QMainWindow):
         host = self._settings.get("dongle_ip")
         if not host:
             self._tray_show()
-            QMessageBox.information(
+            tell(
                 self, "SwitchBot",
                 "Connect to the machine once first, so the app can tell whether it is on.")
             return
@@ -2667,7 +2655,8 @@ class JuraApp(QMainWindow):
                 self._dashboard.show_error("Wait for the brew to finish")
                 return
             self._tray_show()
-            if QMessageBox.question(self, "SwitchBot", "Turn the machine off?") != QMessageBox.Yes:
+            if not ask(self, "Turn the machine off?", "The SwitchBot will press the power button.",
+                       "Turn off", "Cancel"):
                 return
             if self._wifi.is_brewing or self._power.busy:
                 return
@@ -2694,7 +2683,7 @@ class JuraApp(QMainWindow):
             self._switched_off = False
             text = detail or "The Bot pressed, but the machine did not change state."
             if self._window_in_use():
-                QMessageBox.warning(self, "SwitchBot", text)
+                tell(self, "SwitchBot", text)
             else:
                 self._notify("SwitchBot", text, QSystemTrayIcon.Warning)
         elif outcome in ("turned_on", "turned_off") and not self._window_in_use():

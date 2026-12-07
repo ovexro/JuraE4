@@ -10,9 +10,9 @@ import subprocess
 import threading
 
 from PyQt5.QtCore import QObject, pyqtSignal
-from PyQt5.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QVBoxLayout,
-)
+from PyQt5.QtWidgets import QComboBox, QDialog, QLabel, QLineEdit, QPushButton
+
+from jura_dialogs import Dialog
 
 logger = logging.getLogger(__name__)
 
@@ -123,37 +123,31 @@ class BotPower(QObject):
         return "no_response", ""
 
 
-class BotSetupDialog(QDialog):
+class BotSetupDialog(Dialog):
     """Pick the Bot mounted on the machine's power button (or remove it)."""
 
     def __init__(self, power, address, password, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("SwitchBot (optional)")
-        self.setMinimumWidth(420)
+        super().__init__(
+            "SwitchBot (optional)",
+            "With a SwitchBot Bot on the machine's power button, the app can switch "
+            "the machine on and off over Bluetooth.", parent)
         self._power = power
-        layout = QVBoxLayout(self)
-        layout.setSpacing(10)
-        intro = QLabel("With a SwitchBot Bot on the machine's power button, the app "
-                       "can switch the machine on and off over Bluetooth.")
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
         self.bots = QComboBox()
         self.bots.addItem("None", "")
         if address:
             self.bots.addItem(address, address)
             self.bots.setCurrentIndex(1)
-        layout.addWidget(self.bots)
+        self.body.addWidget(self.bots)
         self.search = QPushButton("Search for Bots")
+        self.search.setAutoDefault(False)
         self.search.clicked.connect(self._search)
-        layout.addWidget(self.search)
-        layout.addWidget(QLabel("Bot password (only if you set one)"))
+        self.body.addWidget(self.search)
+        self.body.addWidget(QLabel("Bot password (only if you set one)"))
         self.password = QLineEdit(password)
         self.password.setEchoMode(QLineEdit.Password)
-        layout.addWidget(self.password)
-        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        self.body.addWidget(self.password)
+        self.add_button("Cancel", QDialog.Rejected)
+        self.add_button("Save", QDialog.Accepted, primary=True)
         power.scanned.connect(self._found)
 
     def _search(self):

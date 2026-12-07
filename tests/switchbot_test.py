@@ -44,7 +44,7 @@ with mock.patch.object(J.JuraApp, "_auto_connect"):
     w._refresh_power(True)
     check("connected: turn off", w._dashboard.power_btn.text() == "Turn off (SwitchBot)")
     with mock.patch.object(w._power, "switch") as switch, \
-         mock.patch.object(J.QMessageBox, "information"):
+         mock.patch.object(J, "tell"):
         w._settings.set("dongle_ip", None); w._on_power()
         check("unknown dongle address: no press", not switch.called)
         w._settings.set("dongle_ip", "h"); w._on_power()

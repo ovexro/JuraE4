@@ -90,6 +90,7 @@ Single source of truth for what's implemented and what's not. Check items as the
 - Connects by itself after power-on; no "lost connection" notice after a deliberate off
 - Tray hover (and menu line): Machine ON / OFF / turning on..., plus active alerts; buttons say they go through SwitchBot
 - At login: waits up to 30 s for a late system tray before showing the window
+- All pop-ups use the app's dark and gold look (jura_dialogs.py)
 - Connects by itself when the machine is switched on after the app gave up
 - "Change pairing key" on the connection screen (with Cancel)
 - Failed statistics read says so instead of showing zeros

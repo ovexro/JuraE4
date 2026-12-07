@@ -1,0 +1,18 @@
+"""Colours shared by the window and its dialogs."""
+
+BG           = "#0b0b13"
+BG_ELEVATED  = "#111120"
+BG_CARD      = "#161628"
+BG_CARD_HVR  = "#1c1c34"
+BORDER       = "#252540"
+GOLD         = "#c8a662"
+GOLD_LIGHT   = "#dcc088"
+GOLD_DARK    = "#957840"
+GOLD_DIMMED  = "#6e5c30"
+TEXT         = "#ede4d4"
+TEXT_DIM     = "#6e6e82"
+TEXT_MID     = "#a3a3b8"   # secondary text that must stay readable (labels, ghost buttons)
+TEXT_DARK    = "#0b0b13"
+GREEN        = "#5ec96a"
+AMBER        = "#e8a830"
+RED          = "#d84040"
