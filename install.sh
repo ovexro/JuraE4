@@ -13,6 +13,10 @@
 # and Arch (pacman); PyQt5 always comes from pip inside the venv either way.
 set -euo pipefail
 
+# Everything sits inside main(): with `curl | bash`, apt-get would otherwise
+# read the rest of this script as its input and the install would stop there.
+main() {
+
 REPO_URL="${JURA_REPO_URL:-https://github.com/ovexro/JuraE4.git}"
 INSTALL_DIR="${JURA_INSTALL_DIR:-$HOME/.local/share/jura-desktop}"
 BIN_DIR="$HOME/.local/bin"
@@ -126,3 +130,6 @@ esac
 note ""
 note "First launch walks you through a one-time setup (pairing with your"
 note "WiFi Connect V2 dongle). See README.md if you'd rather do it by hand."
+}
+
+main "$@" < /dev/null
