@@ -908,10 +908,10 @@ class BrewConfirmDialog(QDialog):
         super().__init__(parent)
         self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setFixedSize(380, 260)
+        self.setFixedSize(420, 260)
 
         container = QFrame(self)
-        container.setGeometry(0, 0, 380, 260)
+        container.setGeometry(0, 0, 420, 260)
         container.setStyleSheet(f"""
             QFrame {{
                 background-color: {BG_CARD};
@@ -955,7 +955,7 @@ class BrewConfirmDialog(QDialog):
                 color: {TEXT_MID};
                 border: 1px solid {GOLD_DIMMED};
                 border-radius: 10px;
-                padding: 0 28px;
+                padding: 0 18px;
             }}
             QPushButton:hover {{
                 border-color: {GOLD};
@@ -975,7 +975,7 @@ class BrewConfirmDialog(QDialog):
                 color: {TEXT_DARK};
                 border: none;
                 border-radius: 10px;
-                padding: 0 36px;
+                padding: 0 18px;
             }}
             QPushButton:hover {{
                 background-color: {GOLD_LIGHT};
@@ -1121,6 +1121,7 @@ class SetupScreen(QWidget):
         self._error_label.setFont(make_font(11))
         self._error_label.setStyleSheet(f"color: {RED}; border: none;")
         self._error_label.setWordWrap(True)
+        self._error_label.hide()
         col.addWidget(self._step(4, tr("Paste the key and connect"), [
             self._hash_input, save_btn, self._error_label,
         ]))
@@ -1135,6 +1136,7 @@ class SetupScreen(QWidget):
         self.cancel_btn = self._link_button(tr("Cancel, keep the current key"), "")
         self.cancel_btn.clicked.disconnect()
         self.cancel_btn.hide()
+        col.addSpacing(12)
         col.addWidget(self.cancel_btn, alignment=Qt.AlignCenter)
         col.addStretch(1)
 
@@ -1232,13 +1234,16 @@ class SetupScreen(QWidget):
             self._error_label.setText(
                 tr("The key must be exactly 64 hex characters (got {}).").format(len(cleaned))
             )
+            self._error_label.show()
             return
         try:
             bytes.fromhex(cleaned)
         except ValueError:
             self._error_label.setText(tr("The key contains characters that are not hexadecimal (0-9, A-F)."))
+            self._error_label.show()
             return
         self._error_label.setText("")
+        self._error_label.hide()
         self.hash_submitted.emit(cleaned.upper())
 
 
@@ -1256,7 +1261,7 @@ class ConnectionScreen(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         info_row = QHBoxLayout()
-        info_row.setContentsMargins(28, 16, 28, 0)
+        info_row.setContentsMargins(32, 18, 32, 0)
         self.clock_label = clock_widget(Qt.AlignLeft)
         self.weather_btn = weather_widget(Qt.AlignRight)
         info_row.addWidget(self.clock_label)
@@ -1288,7 +1293,7 @@ class ConnectionScreen(QWidget):
         line.setFixedSize(60, 2)
         line.setStyleSheet(f"background-color: {GOLD_DIMMED};")
         center.addWidget(line, alignment=Qt.AlignCenter)
-        center.addSpacing(40)
+        center.addSpacing(26)
 
         # Status message (shown during auto-connect)
         self._status = QLabel("")
@@ -1299,7 +1304,7 @@ class ConnectionScreen(QWidget):
         self._status.setFixedWidth(500)
         self._status.setMinimumHeight(80)
         center.addWidget(self._status, alignment=Qt.AlignCenter)
-        center.addSpacing(28)
+        center.addSpacing(20)
 
         # Fallback UI — individual widgets (no container to avoid Fusion phantom borders)
         ip_row = QHBoxLayout()
@@ -1340,7 +1345,7 @@ class ConnectionScreen(QWidget):
         ip_row.addWidget(self._connect_btn)
 
         center.addLayout(ip_row)
-        center.addSpacing(22)
+        center.addSpacing(12)
 
         self._retry_btn = QPushButton(tr("RETRY DISCOVERY"))
         self._retry_btn.setFixedSize(200, 38)
@@ -1360,7 +1365,7 @@ class ConnectionScreen(QWidget):
         """)
         self._retry_btn.clicked.connect(self.retry_requested.emit)
         center.addWidget(self._retry_btn, alignment=Qt.AlignCenter)
-        center.addSpacing(10)
+        center.addSpacing(12)
 
         # Optional SwitchBot: power button (only once a Bot is configured)
         self.power_btn = QPushButton(tr("TURN ON VIA SWITCHBOT"))
@@ -1379,7 +1384,7 @@ class ConnectionScreen(QWidget):
         """)
         self.power_btn.hide()
         center.addWidget(self.power_btn, alignment=Qt.AlignCenter)
-        center.addSpacing(6)
+        center.addSpacing(10)
 
         self.morning_btn = QPushButton()
         self.morning_btn.setFixedSize(300, 38)
@@ -1390,7 +1395,7 @@ class ConnectionScreen(QWidget):
             f" border-radius: 10px; }} QPushButton:hover {{ border-color: {GOLD}; }}")
         self.morning_btn.hide()
         center.addWidget(self.morning_btn, alignment=Qt.AlignCenter)
-        center.addSpacing(6)
+        center.addSpacing(18)
 
         self.bot_setup_btn = QPushButton(tr("SwitchBot setup (optional)"))
         self.bot_setup_btn.setCursor(Qt.PointingHandCursor)
@@ -1398,19 +1403,23 @@ class ConnectionScreen(QWidget):
         self.bot_setup_btn.setStyleSheet(
             f"QPushButton {{ background: transparent; border: none; color: {TEXT_DIM}; }}"
             f"QPushButton:hover {{ color: {GOLD_LIGHT}; }}")
-        center.addWidget(self.bot_setup_btn, alignment=Qt.AlignCenter)
+        links = QHBoxLayout()
+        links.setSpacing(22)
+        links.setAlignment(Qt.AlignCenter)
+        links.addWidget(self.bot_setup_btn)
 
         self.change_key_btn = QPushButton(tr("Change pairing key"))
         self.change_key_btn.setCursor(Qt.PointingHandCursor)
         self.change_key_btn.setFont(make_font(10))
         self.change_key_btn.setStyleSheet(self.bot_setup_btn.styleSheet())
-        center.addWidget(self.change_key_btn, alignment=Qt.AlignCenter)
+        links.addWidget(self.change_key_btn)
 
         self.language_btn = QPushButton("English / Română")
         self.language_btn.setCursor(Qt.PointingHandCursor)
         self.language_btn.setFont(make_font(10))
         self.language_btn.setStyleSheet(self.bot_setup_btn.styleSheet())
-        center.addWidget(self.language_btn, alignment=Qt.AlignCenter)
+        links.addWidget(self.language_btn)
+        center.addLayout(links)
 
         # Initially hidden
         self._fallback_widgets = [self._ip_input, self._connect_btn, self._retry_btn,
@@ -1431,6 +1440,7 @@ class ConnectionScreen(QWidget):
     def show_status(self, msg, color=TEXT_DIM):
         """Show status text (e.g. 'Discovering machine...'), hide fallback."""
         self._status.setText(msg)
+        self._status.setMinimumHeight(80)
         self._status.setStyleSheet(f"color: {color}; border: none;")
         for w in self._fallback_widgets:
             w.hide()
@@ -1457,6 +1467,7 @@ class ConnectionScreen(QWidget):
         self._status.setText(error_msg)
         self._status.setStyleSheet(f"color: {AMBER}; border: none;")
         self._ip_input.setText(default_ip)
+        self._status.setMinimumHeight(max(80, self._status.heightForWidth(500)))
         for w in self._fallback_widgets:
             w.show()
 
@@ -1790,13 +1801,16 @@ class StatisticsScreen(QWidget):
         history_label.setAlignment(Qt.AlignCenter)
         c_lay.addSpacing(24)
         c_lay.addWidget(history_label)
+        c_lay.addSpacing(14)
         self._chart = HistoryChart()
         c_lay.addWidget(self._chart, alignment=Qt.AlignCenter)
+        c_lay.addSpacing(12)
         self._history_label = QLabel("")
         self._history_label.setFont(make_font(11))
         self._history_label.setStyleSheet(f"color: {TEXT_MID}; border: none;")
         self._history_label.setAlignment(Qt.AlignCenter)
         c_lay.addWidget(self._history_label)
+        c_lay.addSpacing(14)
 
         # Status line
         self._status_label = QLabel("")
@@ -2004,7 +2018,7 @@ class DashboardScreen(QWidget):
         scroll_content = QWidget()
         scroll_content.setStyleSheet("background: transparent; border: none;")
         scroll_lay = QVBoxLayout(scroll_content)
-        scroll_lay.setContentsMargins(0, 4, 0, 4)
+        scroll_lay.setContentsMargins(0, 12, 0, 6)
 
         # one click: power on, wait until ready, ask for the cup
         self.morning_btn = QPushButton()
@@ -2018,14 +2032,15 @@ class DashboardScreen(QWidget):
         """)
         self.morning_btn.hide()
         info_row = QHBoxLayout()
-        info_row.setContentsMargins(36, 0, 36, 0)
+        info_row.setContentsMargins(32, 0, 32, 0)
         self.clock_label = clock_widget(Qt.AlignLeft)
         self.weather_btn = weather_widget(Qt.AlignRight)
         info_row.addWidget(self.clock_label, stretch=1)
         info_row.addWidget(self.morning_btn)
         info_row.addWidget(self.weather_btn, stretch=1)
+        scroll_lay.addStretch(1)        # same air above and below the coffee row
         scroll_lay.addLayout(info_row)
-        scroll_lay.addSpacing(4)
+        scroll_lay.addSpacing(12)
 
         self._cards_layout = QHBoxLayout()
         self._cards_layout.setSpacing(28)
@@ -2039,8 +2054,9 @@ class DashboardScreen(QWidget):
             self._cards.append(card)
             self._cards_layout.addWidget(card)
 
+        scroll_lay.addStretch(1)
         scroll_lay.addLayout(self._cards_layout)
-        scroll_lay.addStretch()
+        scroll_lay.addStretch(1)
         scroll.setWidget(scroll_content)
         main.addWidget(scroll, stretch=1)
 
@@ -2424,7 +2440,7 @@ class JuraApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("JURA Desktop Control")
-        self.setMinimumSize(900, 680)
+        self.setMinimumSize(900, 696)
         self.resize(1060, 740)
         self.setStyleSheet(STYLESHEET)
 
