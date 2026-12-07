@@ -2759,6 +2759,7 @@ class JuraApp(QMainWindow):
             self._tray.setIcon(QIcon(icon_path))
         self._tray.setToolTip("JURA Desktop Control")
         self._tray.activated.connect(self._on_tray_activated)
+        self._tray.messageClicked.connect(self._tray_show)    # click a notification
 
         menu = QMenu()
         menu.setStyleSheet(f"""
@@ -3368,6 +3369,8 @@ class JuraApp(QMainWindow):
             ]
             self._dashboard.set_reconnecting(self._reconnect_attempts)
             self._reconnect_timer.start(delay)
+            if self._reconnect_attempts % 10 == 3:     # then about every 5 min
+                self._look_for_moved_dongle()
             return
 
         # During initial connect — try scan as fallback (remember why this
@@ -3385,6 +3388,25 @@ class JuraApp(QMainWindow):
             tr("Connection failed: {}").format(tr_msg(msg)),
             self._settings.get("dongle_ip", ""),
         )
+
+    _net = None
+
+    def _look_for_moved_dongle(self):
+        """The router may have given the dongle a new address."""
+        if self._net is None:
+            return
+
+        def done(found, error):
+            # only when the answer is unambiguous
+            if not self._reconnecting or not found or len(found) != 1:
+                return
+            if found[0].ip != self._settings.get("dongle_ip"):
+                logging.getLogger("jura_ui").info("dongle found at a new address: %s", found[0].ip)
+                self._settings.set("dongle_ip", found[0].ip)
+                self._settings.save()
+                self._reconnect_timer.start(1000)
+
+        self._net.run(lambda: self._wifi._udp_discover(3.0), done)
 
     def _on_disconnected(self):
         self._last_alerts = None

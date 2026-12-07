@@ -137,3 +137,4 @@ Single source of truth for what's implemented and what's not. Check items as the
 - [x] `install.sh` completes on a clean system; `uninstall.sh` stops the running app
 - [x] Setup guide gives a scapy command that works with the `.deb`
 - [x] BREW buttons (and tray brew entries) inactive while the machine is off or rinsing (after v1.1.3)
+- [x] A dongle that moved to a new address is found while reconnecting; clicking a notification opens the window

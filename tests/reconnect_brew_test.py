@@ -58,3 +58,25 @@ with mock.patch.object(w._wifi, "brew") as brew:
         w._on_disconnect()
     back()
     check("Disconnect cancels the waiting drink", not brew.called)
+
+from unittest import mock
+class Found:
+    def __init__(s, ip): s.ip = ip
+with mock.patch.object(J.JuraApp, "_auto_connect"):
+    a = J.JuraApp()
+    a._settings.set("dongle_ip", "10.0.0.5")
+    a._reconnecting = True
+    def look(answers):
+        with mock.patch.object(a._net, "run", side_effect=lambda f, cb: cb(answers, None)):
+            a._look_for_moved_dongle()
+        return a._settings.get("dongle_ip")
+    check("nothing answers: address kept", look([]) == "10.0.0.5")
+    check("two dongles answer: address kept", look([Found("10.0.0.7"), Found("10.0.0.8")]) == "10.0.0.5")
+    check("dongle moved: new address used", look([Found("10.0.0.9")]) == "10.0.0.9" and a._reconnect_timer.isActive())
+    a._reconnect_timer.stop(); a._reconnecting = False
+    with mock.patch.object(a, "_look_for_moved_dongle") as search:
+        a._reconnecting = True
+        for _ in range(14):
+            a._on_connect_failed("x")
+        check("searched on the 3rd retry, then every 10th", search.call_count == 2, search.call_count)
+    a._reconnect_timer.stop()

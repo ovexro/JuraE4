@@ -642,6 +642,11 @@ class WiFiV2Manager(QObject):
                 "If J.O.E. is open on your phone, close it first\n"
                 "\u2014 the dongle only accepts one connection at a time."
             )
+        except OSError as e:
+            # expected while the machine is off: one line, not a traceback
+            logger.warning("V2 connect failed: %s", e)
+            self._close_socket()
+            self.connect_fail.emit(str(e))
         except Exception as e:
             logger.exception("V2 connect failed")
             self._close_socket()
