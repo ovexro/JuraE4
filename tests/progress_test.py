@@ -42,7 +42,9 @@ check("never 'ready' while rinsing", all(13 not in s and -2 in s for s in seen[:
 check("progress follows the machine's counter", [p for _, p in bars[:3]] == [0, 46, 86], bars)
 check("ready only once it says so, bar gone", 13 in seen[3] and bars[-1] == ("", -1))
 seen, _ = replay([[TG]] * V.FIRST_STATUS_POLLS)
-check("a machine that never sends @TF still gets a status", seen == [{13}], seen)
+check("silent for a few seconds: 'please wait', not 'ready'", seen == [{-5}], seen)
+seen, _ = replay([[TG]] * V.READY_GUESS_POLLS)
+check("a machine that never sends @TF is assumed ready in the end", seen[-1] == {13}, seen[-1])
 
 wifi = V.WiFiV2Manager()
 check("quick polls while finishing or just after a drink",

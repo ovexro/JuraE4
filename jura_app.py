@@ -387,11 +387,12 @@ class AlertPill(QFrame):
         "Energy save": "calm", "Welcome": "gold", "Goodbye": "gold",
         "Enjoy your coffee": "success", "Finishing": "gold",
         "Grinding": "warning", "Preparing": "gold", "Pouring": "gold",
+        "Open the tap": "water", "Close the tap": "water",
     }
     # things in progress get moving dots
     WORKING = ("Heating up", "Rinsing", "Coffee rinsing", "System filling",
                "Please wait", "Machine busy", "Reconnecting...", "Finishing",
-               "Grinding", "Preparing", "Pouring")
+               "Grinding", "Preparing", "Pouring", "Open the tap", "Close the tap")
 
     def __init__(self, text, severity="info", parent=None):
         super().__init__(parent)
@@ -489,6 +490,7 @@ class BrewingAnimationWidget(QWidget):
         self._waiting = True
         self._stage = 0
         self._pour_start = None
+        self._instruction = ""
         self._show_enjoy = False
         self._init_steam()
         self._timer.start()
@@ -496,11 +498,18 @@ class BrewingAnimationWidget(QWidget):
         self.update()
 
     GRINDING = 0x39
+    _instruction = ""       # something the user has to do at the machine
+
+    def set_instruction(self, text):
+        self._instruction = text
+        self._waiting_timeout.stop()    # no made-up pouring while it waits
+        self.update()
 
     def set_live_progress(self, percent: int, stage: int = 0):
         """Set progress from real machine data (0-100%). Switches to live mode."""
         self._live_mode = True
         self._waiting = False
+        self._instruction = ""
         self._waiting_timeout.stop()
         target = min(percent, 100) / 100.0
         if target > self._target_progress:
@@ -726,7 +735,11 @@ class BrewingAnimationWidget(QWidget):
             p.setPen(QColor(GOLD))
             p.setFont(make_font(14, QFont.DemiBold, spacing=1))
             p.drawText(QRectF(0, text_base + 6, w, 30), Qt.AlignCenter,
-                       tr("Enjoy your coffee!"))
+                       tr("Enjoy your coffee!") if self._grinds else tr("Close the tap"))
+        elif self._instruction:
+            p.setPen(QColor("#4aa8e8"))
+            p.setFont(make_font(13, QFont.DemiBold))
+            self._draw_working(p, QRectF(0, text_base + 6, w, 24), tr(self._instruction))
         elif self._waiting and self._progress < 0.01:
             # Waiting for machine — pulsing "Preparing..."
             pulse = 0.5 + 0.5 * math.sin(self._frame * 0.06)
@@ -2337,6 +2350,10 @@ class DashboardScreen(QWidget):
             card = self._cards[self._brewing_card_idx]
             card._brew_anim.set_live_progress(percent, temperature)
 
+    def on_brew_step(self, text):
+        if self._brewing_card_idx is not None:
+            self._cards[self._brewing_card_idx]._brew_anim.set_instruction(text)
+
     def on_brew_error(self, msg):
         self._show_toast(tr("Brew failed: {}").format(tr_msg(msg)), RED)
         self._pending_brew_code = None
@@ -2374,7 +2391,9 @@ class DashboardScreen(QWidget):
 
     def _on_brew_anim_finished(self):
         """Active card's animation completed — show enjoy toast, unlock other cards."""
-        self._show_toast(tr("Enjoy your coffee!"), GOLD)
+        card = self._cards[self._brewing_card_idx] if self._brewing_card_idx is not None else None
+        water = card is not None and card._product.code == 0x0D
+        self._show_toast(tr("Close the tap") if water else tr("Enjoy your coffee!"), GOLD)
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brew_locked(self._finishing or self._unavailable)
@@ -2668,6 +2687,7 @@ class JuraApp(QMainWindow):
         self._wifi.machine_progress.connect(self._dashboard.set_machine_progress)
         self._wifi.brew_started.connect(self._on_brew_started)
         self._wifi.brew_progress.connect(self._on_brew_progress)
+        self._wifi.brew_step.connect(self._on_brew_step)
         self._wifi.brew_error.connect(self._on_brew_error)
         self._wifi.error.connect(self._on_error)
         self._wifi.statistics_ready.connect(self._on_statistics_ready)
@@ -3532,7 +3552,7 @@ class JuraApp(QMainWindow):
             return []
         if any(bit == 47 for bit, _, _ in self._last_alerts):
             return ["Machine is off"]
-        if any(bit == -2 for bit, _, _ in self._last_alerts):
+        if any(bit in (-2, -5) for bit, _, _ in self._last_alerts):
             return ["wait until it finishes"]
         bits = self._BREW_BLOCKERS_WATER if code == 0x0D else self._BREW_BLOCKERS_COFFEE
         return [name for bit, name, _ in self._last_alerts if bit in bits]
@@ -3546,7 +3566,7 @@ class JuraApp(QMainWindow):
             else:
                 alerts = [x for x in alerts if x[0] != 13] + [(-3, "Finishing", "info")]
         self._last_alerts = alerts
-        if self._queued_brew is not None:
+        if self._queued_brew is not None and not any(bit == -5 for bit, _, _ in alerts):
             # checked against this fresh status, like any other brew
             request, self._queued_brew = self._queued_brew, None
             QTimer.singleShot(0, lambda: self._on_brew(*request))
@@ -3568,7 +3588,7 @@ class JuraApp(QMainWindow):
         if msgs and self._status_on:   # nothing to fix on a machine that is off
             self._notify(tr("Machine needs attention"), "\n".join(msgs), QSystemTrayIcon.Warning)
         self._dashboard.update_alerts(alerts)
-        busy = any(bit == -2 for bit, _, _ in alerts)
+        busy = any(bit in (-2, -5) for bit, _, _ in alerts)
         self._dashboard.set_unavailable(busy or not self._status_on)
         if busy != self._machine_busy:
             self._machine_busy = busy
@@ -3626,6 +3646,14 @@ class JuraApp(QMainWindow):
             self._finishing = False
             self._dashboard.set_finishing(False)
 
+    def _on_brew_step(self, step):
+        """Hot water: nothing flows until the tap on the machine is opened."""
+        self._brew_safety_timer.start(310_000)
+        self._dashboard.on_brew_step(step)
+        self._show_brew_stage(step)
+        if not self._window_in_use():
+            self._notify(tr(self._brew_name or "Hot Water"), tr(step))
+
     def _on_brew_progress(self, percent, stage):
         self._dashboard.on_brew_progress(percent, stage)
         if percent < 100:
@@ -3640,7 +3668,9 @@ class JuraApp(QMainWindow):
                 self._brew_notified = True
                 self._start_finishing()
                 if not self._window_in_use():
-                    self._notify(tr("{} is ready").format(tr(self._brew_name or tr("Coffee"))), tr("Enjoy your coffee!"))
+                    self._notify(tr("{} is ready").format(tr(self._brew_name or tr("Coffee"))),
+                                 tr("Close the tap") if self._brew_name == "Hot Water"
+                                 else tr("Enjoy your coffee!"))
 
     def _on_brew_error(self, msg):
         self._dashboard.on_brew_error(msg)

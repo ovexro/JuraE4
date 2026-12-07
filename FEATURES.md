@@ -138,3 +138,5 @@ Single source of truth for what's implemented and what's not. Check items as the
 - [x] Setup guide gives a scapy command that works with the `.deb`
 - [x] BREW buttons (and tray brew entries) inactive while the machine is off or rinsing (after v1.1.3)
 - [x] A dongle that moved to a new address is found while reconnecting; clicking a notification opens the window
+- [x] Hot water: the app asks to open and close the tap on the machine, and no longer reports it ready before it pours
+- [x] A silent machine right after connecting reads "Please wait", not "Coffee ready"

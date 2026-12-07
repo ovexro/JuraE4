@@ -97,6 +97,8 @@ RO = {
     "Sending to machine…": "Trimit la aparat…", "Machine off": "Aparat oprit",
     "Grinding": "Măcinare", "Preparing": "Pregătire", "Pouring": "Turnare",
     "Finishing": "Se finalizează",
+    "Open the tap": "Deschide robinetul", "Close the tap": "Închide robinetul",
+    "The hot water tap was not opened": "Robinetul de apă caldă nu a fost deschis",
     "Rinsing": "Clătire", "Machine busy": "Aparatul lucrează",
     "wait until it finishes": "așteaptă să termine",
     "Reconnecting...": "Reconectare...",

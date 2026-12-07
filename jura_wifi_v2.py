@@ -50,6 +50,9 @@ DEVICE_NAME = "JURA-Desktop"
 BREW_COOLDOWN_SECONDS = 10
 STATUS_POLL_INTERVAL = 4
 FIRST_STATUS_POLLS = 6      # 1 s apart, right after connecting
+READY_GUESS_POLLS = 14      # silent this long (~35 s): assume it is ready
+TAP_STATES = {"0D": "Open the tap", "0C": "Close the tap"}   # hot water, by hand
+TAP_WAIT_MAX = 300          # seconds the user has to open the tap
 # Consecutive silent polls (no reply within the 2 s recv window) before the link
 # is declared dead: ~3 x (2 s + 4 s) = ~18 s. A closed/reset socket doesn't
 # wait for this -- it is treated as dead on the first failed poll.
@@ -215,6 +218,7 @@ class WiFiV2Manager(QObject):
     machine_progress = pyqtSignal(str, int)   # (what, percent); ("", -1) = idle
     brew_started     = pyqtSignal()
     brew_progress    = pyqtSignal(int, int)   # (percent 0-100, stage code)
+    brew_step        = pyqtSignal(str)        # the machine waits for the user
     brew_error       = pyqtSignal(str)
     error            = pyqtSignal(str)
     statistics_ready = pyqtSignal(object)     # MachineStatistics
@@ -731,6 +735,7 @@ class WiFiV2Manager(QObject):
 
     # state the machine reported as the dongle dropped the session: (alerts, when)
     _tf_at_drop = None
+    _waiting_for_tap = False
     _last_brew_end = 0.0
 
     def _poll_wait(self, now, finishing):
@@ -818,6 +823,10 @@ class WiFiV2Manager(QObject):
                         polls_without_tf += 1
                         if polls_without_tf >= FIRST_STATUS_POLLS:
                             alerts = self._parse_status_v2(tg[4:])
+                            if polls_without_tf < READY_GUESS_POLLS:
+                                # it may be about to rinse: do not claim ready
+                                alerts = [a for a in alerts if a[0] != 13]
+                                alerts.append((-5, "Please wait", "info"))
                         else:
                             fail_count = 0
                             self._stop_event.wait(1)
@@ -839,6 +848,11 @@ class WiFiV2Manager(QObject):
                         alerts = [a for a in alerts if a[0] != 13] + [(-2, what, "info")]
                     else:
                         self.machine_progress.emit("", -1)
+                    tap = next((TAP_STATES[r[4:6]] for r in reversed(resps)
+                                if r.startswith("@TV:") and len(r) == 8
+                                and r[4:6] in TAP_STATES), None)
+                    if tap and alerts is not None:
+                        alerts = [a for a in alerts if a[0] != 13] + [(-7, tap, "info")]
                     if alerts is not None:
                         if self._filter_not_applicable(resps):
                             # Bit 32 ("Filter alert") was set in every one of
@@ -984,6 +998,8 @@ class WiFiV2Manager(QObject):
             # 4. Product counters (@TR:32,03) — page 3
             #    Contains: pos 12, Hot Water (pos 13 = 0x0D), pos 14, pos 15
             self._read_product_page("03", 3, stats)
+        except OSError as e:
+            logger.warning("V2 statistics read interrupted: %s", e)
         except Exception:
             # A mid-read disconnect (or any other socket failure) must not
             # silently kill this daemon thread -- fall through and emit
@@ -1108,12 +1124,17 @@ class WiFiV2Manager(QObject):
 
                 # Listen for further @TB/@TV push messages (real-time
                 # progress from the dongle).
-                deadline = time.monotonic() + 120  # 120s safety timeout
+                started = time.monotonic()
+                deadline = started + 120  # 120s safety timeout
+                self._waiting_for_tap = False
                 while (not completed and not session_ended and self._brewing
                        and time.monotonic() < deadline):
                     if self._stop_event.is_set():
                         break
                     resps = self._recv_all(timeout=2)
+                    if any(r.startswith("@TV:0D") and len(r) == 8 for r in resps):
+                        # give the user time to reach the machine
+                        deadline = min(time.monotonic() + 120, started + TAP_WAIT_MAX)
                     for r in resps:
                         if r == "@TS":
                             session_ended = True
@@ -1125,7 +1146,9 @@ class WiFiV2Manager(QObject):
                 if (not completed and not session_ended and self._brewing
                         and not self._stop_event.is_set()):
                     logger.warning("V2 brew: no completion signal within 120s safety timeout")
-                    self.brew_error.emit("Brew did not report completion within 120s")
+                    self.brew_error.emit(
+                        "The hot water tap was not opened" if self._waiting_for_tap
+                        else "Brew did not report completion within 120s")
 
             self._end_brew(acked)
             if session_ended and not completed:
@@ -1151,7 +1174,16 @@ class WiFiV2Manager(QObject):
         if r.startswith("@TV:"):
             hex_data = r[4:]
             if len(hex_data) <= 4:
-                # Short @TV (e.g. "3E02") = brew complete
+                # Short @TV = <state><product>. Only "3E" (enjoy) and, for hot
+                # water, "0C" (close the tap) mean the drink is done.
+                state = hex_data[:2]
+                if state == "0D":
+                    if not self._waiting_for_tap:
+                        self._waiting_for_tap = True
+                        self.brew_step.emit(TAP_STATES[state])
+                    return False
+                if state not in ("3E", "0C"):
+                    return False
                 logger.info("V2 brew: complete (short @TV)")
                 self.brew_progress.emit(100, 0)
                 return True
@@ -1161,6 +1193,7 @@ class WiFiV2Manager(QObject):
                 try:
                     pct = int(hex_data[28:30], 16)
                     stage = int(hex_data[0:2], 16)
+                    self._waiting_for_tap = False
                     logger.debug("V2 brew: %d%% stage=%02X", pct, stage)
                     self.brew_progress.emit(min(pct, 100), stage)
                     return pct >= 100
