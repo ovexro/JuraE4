@@ -86,7 +86,7 @@ Single source of truth for what's implemented and what's not. Check items as the
 ## SwitchBot power control, optional (v1.1.0)
 - Pick a Bot in "SwitchBot setup" (connection screen / tray); hidden until configured
 - Turn machine on/off: connection screen, dashboard header, tray menu; off asks first, blocked while brewing
-- State checked (ping + dongle discovery) before every press; command never re-sent
+- State comes from the machine itself (status bit 47 = standby, dongle may stay online after switch-off); ping/discovery only prove "off" when unreachable; never presses blind, never re-sends
 - Connects by itself after power-on; no "lost connection" notice after a deliberate off
 - Tray hover (and menu line): Machine ON / OFF / turning on..., plus active alerts; buttons say they go through SwitchBot
 - At login: waits up to 30 s for a late system tray before showing the window

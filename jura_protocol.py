@@ -119,6 +119,9 @@ ALERTS = {
     34: ("Cleaning alert", "warning"),
     36: ("Energy save", "info"),
     39: ("Keys locked", "info"),
+    # Seen over WiFi after every switch-off in four months of logs, never while
+    # on: the machine is off but the dongle is still powered and answering.
+    47: ("Standby", "info"),
 }
 
 

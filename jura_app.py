@@ -2008,6 +2008,14 @@ class DashboardScreen(QWidget):
         self._conn_label.setText("Disconnected")
         self._conn_label.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
 
+    def set_standby(self, standby):
+        if not standby:
+            self.set_connected()
+            return
+        self._led.set_disconnected()
+        self._conn_label.setText("Machine off")
+        self._conn_label.setStyleSheet(f"color: {TEXT_MID}; background: transparent; border: none;")
+
     def set_reconnecting(self, attempt=0):
         self._led.set_warning()
         self._conn_label.setText(
@@ -2287,6 +2295,7 @@ class JuraApp(QMainWindow):
     _switched_off = False    # we turned it off: losing the link is expected
     _machine_on = None       # last ping of the dongle while not connected
     _told_background = False
+    _status_on = None        # what the connected machine reports: on / standby
 
     def __init__(self):
         super().__init__()
@@ -2529,7 +2538,7 @@ class JuraApp(QMainWindow):
         if not self._tray:
             return
         for action in (self._tray_espresso, self._tray_coffee, self._tray_hotwater):
-            action.setEnabled(connected)
+            action.setEnabled(connected and self._status_on is not False)
         if self._power is None:
             self._tray_status.setText("Connected" if connected else "Not connected")
         else:
@@ -2572,6 +2581,10 @@ class JuraApp(QMainWindow):
     # SwitchBot power (optional)
     # ======================================================================
 
+    def _reported_on(self):
+        """True/False as the connected machine says, None without a live status."""
+        return self._status_on if self._wifi.is_connected else None
+
     def _refresh_power(self, connected=None):
         power = self._power
         if power is None:
@@ -2579,7 +2592,8 @@ class JuraApp(QMainWindow):
         if connected is None:
             connected = self._wifi.is_connected
         configured = bool(self._settings.get("switchbot_address"))
-        turn_on = power.target_on if power.busy else not connected
+        turn_on = power.target_on if power.busy else (
+            not connected or self._status_on is False)
         if power.busy:
             text = "Turning on..." if turn_on else "Turning off..."
         else:
@@ -2624,13 +2638,15 @@ class JuraApp(QMainWindow):
         if self._power.busy:
             state = "Turning on..." if self._power.target_on else "Turning off..."
             lines = [state]
+        elif connected and self._status_on is False:
+            lines = ["Machine: OFF (standby)"]
         elif connected:
             lines = ["Machine: ON (connected)"]
             lines += [name for _, name, _ in self._last_alerts or []]
         elif self._machine_on is None:
             lines = ["Machine: checking..."]
         else:
-            lines = ["Machine: ON (not connected)" if self._machine_on else "Machine: OFF"]
+            lines = ["Machine: not connected" if self._machine_on else "Machine: OFF"]
         self._tray.setToolTip("\n".join(["JURA E4"] + lines))
         self._tray_status.setText(lines[0])
 
@@ -2638,7 +2654,7 @@ class JuraApp(QMainWindow):
         address = self._settings.get("switchbot_address")
         if not address or self._power.busy:
             return
-        turn_on = not self._wifi.is_connected
+        turn_on = not self._wifi.is_connected or self._status_on is False
         host = self._settings.get("dongle_ip")
         if not host:
             self._tray_show()
@@ -2656,7 +2672,7 @@ class JuraApp(QMainWindow):
             if self._wifi.is_brewing or self._power.busy:
                 return
         if self._power.switch(address, self._settings.get("switchbot_password", ""),
-                              host, turn_on):
+                              host, turn_on, self._reported_on):
             self._switched_off = not turn_on
             self._refresh_power()
 
@@ -2666,6 +2682,11 @@ class JuraApp(QMainWindow):
         elif outcome in ("turned_off", "already_off"):
             self._machine_on = False
         self._refresh_power()
+        if outcome == "unknown":
+            # reachable but no status yet: connect, then the button knows
+            self._switched_off = False
+            self._connect_after_power_on()
+            self._notify("SwitchBot", "Checking the machine first. Try again once connected.")
         if outcome in ("turned_on", "already_on"):
             self._switched_off = False
             self._connect_after_power_on()
@@ -2782,9 +2803,6 @@ class JuraApp(QMainWindow):
         self._reconnect_attempts = 0
         self._switched_off = False
         self._lost_timer.stop()
-        if self._lost_notified:
-            self._lost_notified = False
-            self._notify("Machine back online", "Connection to the JURA E4 restored.")
         self._conn_screen.stop_animation()
 
         # Save the working IP for next launch
@@ -2826,6 +2844,7 @@ class JuraApp(QMainWindow):
 
     def _on_disconnected(self):
         self._last_alerts = None
+        self._status_on = None
         if self._power is not None:
             self._machine_on = None
             QTimer.singleShot(2000, self._check_machine_state)
@@ -2911,13 +2930,23 @@ class JuraApp(QMainWindow):
         """Names of active alerts that would prevent brewing `code`."""
         if not self._last_alerts:
             return []
+        if any(bit == 47 for bit, _, _ in self._last_alerts):
+            return ["Machine is off"]
         bits = self._BREW_BLOCKERS_WATER if code == 0x0D else self._BREW_BLOCKERS_COFFEE
         return [name for bit, name, _ in self._last_alerts if bit in bits]
 
     def _on_status(self, alerts):
         self._last_alerts = alerts
+        was_on, self._status_on = self._status_on, not any(bit == 47 for bit, _, _ in alerts)
+        if self._power is not None and was_on != self._status_on:
+            self._refresh_power(True)
+            self._dashboard.set_standby(not self._status_on)
+            self._update_tray_brew_actions(True)
         msgs, self._notified_bits = new_alert_notifications(alerts, self._notified_bits)
-        if msgs:
+        if self._status_on and self._lost_notified:
+            self._lost_notified = False
+            self._notify("Machine back online", "Connection to the JURA E4 restored.")
+        if msgs and self._status_on:   # nothing to fix on a machine that is off
             self._notify("Machine needs attention", "\n".join(msgs), QSystemTrayIcon.Warning)
         self._dashboard.update_alerts(alerts)
         self._update_tooltip(True)

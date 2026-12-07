@@ -10,21 +10,27 @@ import jura_app as J, switchbot_ble, switchbot_power as P
 
 def check(n, c, x=""): print(("PASS " if c else "FAIL ") + n, x, flush=True)
 
-def run(turn_on, pings, found=()):
+def run(turn_on, pings, found=(), says=(None,)):
     power = P.BotPower(lambda host: list(found))
     async def go():
         with mock.patch.object(P, "ping", side_effect=pings), \
              mock.patch.object(P, "POLL_SECONDS", 0), \
              mock.patch.object(switchbot_ble, "send", mock.AsyncMock()) as send:
-            outcome, _ = await power.run_switch("AA", "", "h", turn_on)
+            seq = list(says)
+            probe = lambda: seq.pop(0) if len(seq) > 1 else seq[0]
+            outcome, _ = await power.run_switch("AA", "", "h", turn_on, probe)
         return outcome, send.await_count
     return asyncio.run(go())
 
-check("on: presses once, waits for the dongle", run(True, [False, False, True]) == ("turned_on", 1))
-check("on while pingable: no press", run(True, [True]) == ("already_on", 0))
-check("on, no ping but discovery answers: no press", run(True, [False], ["dongle"]) == ("already_on", 0))
-check("off while off: no press", run(False, [False]) == ("already_off", 0))
-check("off: presses once", run(False, [True, False]) == ("turned_off", 1))
+check("unreachable, on: presses once, waits for the dongle", run(True, [False, False, True]) == ("turned_on", 1))
+check("reachable but no status: never presses blind", run(True, [True]) == ("unknown", 0)
+      and run(False, [True]) == ("unknown", 0))
+check("no ping but discovery answers: no press", run(True, [False], ["dongle"]) == ("unknown", 0))
+check("machine says on: no press for 'on'", run(True, [], says=[True]) == ("already_on", 0))
+check("machine says standby: no press for 'off'", run(False, [], says=[False]) == ("already_off", 0))
+check("standby (dongle alive): turn on presses", run(True, [], says=[False, False, False, True]) == ("turned_on", 1))
+check("off confirmed by standby while dongle stays", run(False, [], says=[True, True, True, False]) == ("turned_off", 1))
+check("off confirmed by the dongle vanishing", run(False, [False], says=[True, True, None]) == ("turned_off", 1))
 check("no ping tool: never presses", run(True, [None]) == ("error", 0))
 check("no state change: reported", run(True, [False] * 100) == ("no_response", 1))
 
@@ -53,10 +59,17 @@ with mock.patch.object(J.JuraApp, "_auto_connect"):
     class Line:
         def setText(s, t): s.text = t
     w._tray, w._tray_status, w._tray_power = Tray(), Line(), None
+    w._tray_espresso = w._tray_coffee = w._tray_hotwater = mock.Mock()
     w._on_machine_state(False)
     check("hover: machine OFF", w._tray.tip == "JURA E4\nMachine: OFF", w._tray.tip)
     w._on_machine_state(True)
-    check("hover: on but not connected", "ON (not connected)" in w._tray.tip)
+    check("hover: reachable, not connected", "not connected" in w._tray.tip)
+    w._wifi._connected = True
+    w._on_status([(47, "Standby", "info")])
+    check("standby: OFF, button turns on, brew blocked",
+          "OFF (standby)" in w._tray.tip and w._dashboard.power_btn.text() == "Turn on (SwitchBot)"
+          and w._brew_blockers(0x02) == ["Machine is off"], w._tray.tip)
+    w._on_status([(13, "Coffee ready", "success")]); w._wifi._connected = False
     w._last_alerts = [(1, "Fill water", "warning")]; w._update_tooltip(True)
     check("hover: connected, with alerts", w._tray.tip.endswith("ON (connected)\nFill water"), w._tray.tip)
 

@@ -53,11 +53,13 @@ class BotPower(QObject):
             threading.Thread(target=self._loop.run_forever, daemon=True).start()
         asyncio.run_coroutine_threadsafe(coroutine, self._loop)
 
-    def switch(self, address, password, host, turn_on):
+    def switch(self, address, password, host, turn_on, probe=lambda: None):
+        """`probe()` returns what the machine itself reports: True = on,
+        False = off/standby, None = no live status."""
         if self.busy:
             return False
         self.busy, self.target_on = True, turn_on
-        self._submit(self._switch(address, password, host, turn_on))
+        self._submit(self._switch(address, password, host, turn_on, probe))
         return True
 
     def check_state(self, host):
@@ -79,9 +81,9 @@ class BotPower(QObject):
             logger.warning("SwitchBot scan failed: %s", e)
             self.scanned.emit([], str(e) or type(e).__name__)
 
-    async def _switch(self, address, password, host, turn_on):
+    async def _switch(self, address, password, host, turn_on, probe):
         try:
-            outcome, detail = await self.run_switch(address, password, host, turn_on)
+            outcome, detail = await self.run_switch(address, password, host, turn_on, probe)
         except Exception as e:
             logger.warning("SwitchBot press failed: %s", e)
             outcome, detail = "error", str(e) or type(e).__name__
@@ -89,21 +91,34 @@ class BotPower(QObject):
         self.busy = False
         self.finished.emit(outcome, detail)
 
-    async def run_switch(self, address, password, host, turn_on):
+    async def run_switch(self, address, password, host, turn_on, probe=lambda: None):
         import switchbot_ble
         loop = asyncio.get_running_loop()
-        is_on = await loop.run_in_executor(None, ping, host)
+        is_on = probe()
         if is_on is None:
-            return "error", "Cannot check whether the machine is on (ping unavailable)"
-        if not is_on:
-            # second opinion before a toggle: the dongle may have a new address
-            is_on = bool(await loop.run_in_executor(None, self._discover, host))
+            reachable = await loop.run_in_executor(None, ping, host)
+            if reachable is None:
+                return "error", "Cannot check whether the machine is on (ping unavailable)"
+            if not reachable:
+                # second opinion before a toggle: the dongle may have a new address
+                reachable = bool(await loop.run_in_executor(None, self._discover, host))
+            if reachable:
+                # the dongle also answers while the machine is in standby: only a
+                # live status can tell, and a toggle must not be pressed blind
+                return "unknown", ""
+            is_on = False
         if is_on == turn_on:
             return ("already_on" if turn_on else "already_off"), ""
+        was_silent = probe() is None
         await switchbot_ble.send(address, "press", password)
         for _ in range(POLL_ROUNDS):
             await asyncio.sleep(POLL_SECONDS)
-            if await loop.run_in_executor(None, ping, host) == turn_on:
+            now = probe()
+            done = now == turn_on
+            if not done and now is None:
+                reachable = await loop.run_in_executor(None, ping, host)
+                done = reachable == turn_on and (was_silent or not turn_on)
+            if done:
                 return ("turned_on" if turn_on else "turned_off"), ""
         return "no_response", ""
 
