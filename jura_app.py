@@ -806,6 +806,7 @@ class ProductCard(QFrame):
                 border-radius: 4px;
             }}
         """)
+        self._slider.setFixedHeight(26)            # room for the whole 24px handle
         vol_row.addWidget(self._slider, stretch=1)
         init_vol = prefs.get("volume", product.volume_default)
         self._vol_label = QLabel(f"{self._snap_volume(init_vol)} ml")
