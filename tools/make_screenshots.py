@@ -54,7 +54,7 @@ MORNING = datetime.datetime(2026, 12, 7, 7, 42)
 _clock, _coffee = jura_info.clock_text, jura_info.coffee_name
 jura_info.clock_text = lambda now=None: _clock(MORNING)
 jura_info.coffee_name = lambda hour: _coffee(MORNING.hour)
-J.APP_DIR = "/home/user/.local/share/jura-desktop"       # generic path in the setup guide
+J.APP_DIR = "/opt/jura-desktop"                          # the .deb layout, in the setup guide
 
 with mock.patch.object(J.JuraApp, "_auto_connect"), mock.patch.object(J.JuraApp, "_fetch_weather"):
     window = J.JuraApp()
@@ -98,7 +98,7 @@ def dashboard(alerts=((13, "Coffee ready", "success"), (36, "Energy save", "info
     window._wifi._connected = True
     window._status_on = True
     window._dashboard.set_connected()
-    window._dashboard.set_machine_info("JURA E4 — WiFi V2")
+    window._dashboard.set_machine_info("JURA E4 — WiFi V2 (192.168.1.50)")
     window._refresh_power(True)
     window._dashboard.update_alerts(list(alerts))
     return window._dashboard
