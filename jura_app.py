@@ -2343,9 +2343,18 @@ class DashboardScreen(QWidget):
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brewing(False)
-            card.set_brew_locked(self._finishing)
+            card.set_brew_locked(self._finishing or self._unavailable)
 
     _finishing = False
+    _unavailable = False    # off, or busy with its own program
+
+    def set_unavailable(self, active):
+        if active == self._unavailable:
+            return
+        self._unavailable = active
+        if self._brewing_card_idx is None and self._pending_brew_code is None:
+            for card in self._cards:
+                card.set_brew_locked(active or self._finishing)
 
     def set_finishing(self, active):
         self._finishing = active
@@ -2353,7 +2362,7 @@ class DashboardScreen(QWidget):
             self.update_alerts([(-3, "Finishing", "info")])
         elif self._brewing_card_idx is None and self._pending_brew_code is None:
             for card in self._cards:
-                card.set_brew_locked(False)
+                card.set_brew_locked(self._unavailable)
 
     def on_brew_status_clear(self):
         """Safety clear — resets all cards (idempotent with _on_brew_anim_finished)."""
@@ -2361,14 +2370,14 @@ class DashboardScreen(QWidget):
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brewing(False)
-            card.set_brew_locked(self._finishing)
+            card.set_brew_locked(self._finishing or self._unavailable)
 
     def _on_brew_anim_finished(self):
         """Active card's animation completed — show enjoy toast, unlock other cards."""
         self._show_toast(tr("Enjoy your coffee!"), GOLD)
         self._brewing_card_idx = None
         for card in self._cards:
-            card.set_brew_locked(self._finishing)
+            card.set_brew_locked(self._finishing or self._unavailable)
 
     def _show_toast(self, text, color):
         self._toast.setText(text)
@@ -2585,6 +2594,7 @@ class JuraApp(QMainWindow):
     _told_background = False
     _status_on = None        # what the connected machine reports: on / standby
     _connected_at = float("-inf")
+    _machine_busy = False    # running its own program (rinse...)
     _morning = False         # waiting for the machine to be ready for "morning coffee"
     _morning_blockers = None
     _morning_pressed = False  # the toggle is pressed at most once per morning coffee
@@ -2874,7 +2884,8 @@ class JuraApp(QMainWindow):
         if not self._tray:
             return
         for action in (self._tray_espresso, self._tray_coffee, self._tray_hotwater):
-            action.setEnabled(connected and self._status_on is not False)
+            action.setEnabled(connected and self._status_on is not False
+                              and not self._machine_busy)
         if self._power is None:
             self._tray_status.setText(tr("Connected") if connected else tr("Not connected"))
         else:
@@ -3381,6 +3392,9 @@ class JuraApp(QMainWindow):
             # it said it was in standby: the dongle going away next is expected
             self._switched_off = True
         self._status_on = None
+        self._machine_busy = False
+        # off: stay locked. A short drop: unlocked, the order is held for it
+        self._dashboard.set_unavailable(self._switched_off)
         self._end_finishing()           # the drop after a drink is its end
         if self._power is not None:
             self._machine_on = None
@@ -3532,6 +3546,11 @@ class JuraApp(QMainWindow):
         if msgs and self._status_on:   # nothing to fix on a machine that is off
             self._notify(tr("Machine needs attention"), "\n".join(msgs), QSystemTrayIcon.Warning)
         self._dashboard.update_alerts(alerts)
+        busy = any(bit == -2 for bit, _, _ in alerts)
+        self._dashboard.set_unavailable(busy or not self._status_on)
+        if busy != self._machine_busy:
+            self._machine_busy = busy
+            self._update_tray_brew_actions(True)
         self._update_tooltip(True)
         if self._morning:
             # outside this signal handler: the dialog runs its own event loop

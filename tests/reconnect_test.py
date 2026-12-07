@@ -19,6 +19,7 @@ class Dash:
     def on_brew_status_clear(s): pass
     def update_alerts(s,a): pass
     def set_machine_progress(s,w,p): pass
+    def set_unavailable(s,a): pass
 class Timer:
     def __init__(s): s.started=[]; s.stopped=0
     def start(s,ms): s.started.append(ms)

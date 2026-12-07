@@ -136,3 +136,4 @@ Single source of truth for what's implemented and what's not. Check items as the
 - [x] Statistics never show zeros for counters that could not be read
 - [x] `install.sh` completes on a clean system; `uninstall.sh` stops the running app
 - [x] Setup guide gives a scapy command that works with the `.deb`
+- [x] BREW buttons (and tray brew entries) inactive while the machine is off or rinsing (after v1.1.3)

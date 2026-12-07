@@ -28,7 +28,6 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 ## Known follow-ups
 
 - The machine does not always send the end-of-drink `@TV:3E` (missing on 1 of 4 drinks, 2026-12-07); "Finishing" and the locked buttons then last the full 30 s fallback.
-- BREW buttons look active in standby and while rinsing (the order is refused with a message); consider disabling them.
 
 - While auto-reconnecting only the saved dongle IP is tried; if the router gives it a new address, use Disconnect then Retry Discovery (or fix the IP in the router).
 

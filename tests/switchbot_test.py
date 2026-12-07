@@ -124,3 +124,22 @@ a, b = Late(3), Late(99)
 J.wait_for_tray(a, tries=5, delay_ms=5); J.wait_for_tray(b, tries=5, delay_ms=5); spin(300)
 check("late tray is picked up, window stays hidden", a._tray and not a.shown)
 check("no tray at all: window shown", b.shown and b.n == 5)
+
+with mock.patch.object(J.JuraApp, "_auto_connect"):
+    w = J.JuraApp()
+    w._wifi._connected = True
+    def buttons():
+        return [c._brew_btn.isEnabled() for c in w._dashboard._cards]
+    ready, standby = [(13, "Coffee ready", "success")], [(47, "Standby", "info")]
+    w._on_status(ready); check("ready: BREW buttons active", buttons() == [True] * 3)
+    w._on_status(standby); check("standby: BREW buttons inactive", buttons() == [False] * 3)
+    w._on_status([(-2, "Rinsing", "info")]); check("rinsing: BREW buttons inactive", buttons() == [False] * 3)
+    w._dashboard.set_finishing(True); w._dashboard.set_finishing(False)
+    check("end of a drink does not unlock a busy machine", buttons() == [False] * 3)
+    w._on_status(ready); check("ready again: active", buttons() == [True] * 3)
+    with mock.patch.object(w, "_try_reconnect"):
+        w._on_status(standby); w._wifi._connected = False; w._on_disconnected()
+        check("dongle gone after switch-off: still inactive", buttons() == [False] * 3)
+        w._wifi._connected = True; w._on_status(ready)
+        w._switched_off = False; w._wifi._connected = False; w._on_disconnected()
+        check("short drop while on: active, the order is held", buttons() == [True] * 3)
