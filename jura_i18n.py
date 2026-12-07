@@ -161,4 +161,16 @@ RO = {
     "Fix first: {}": "Rezolvă întâi: {}",
     "Restart the app to apply the language?": "Repornesc aplicația ca să schimb limba?",
     "Restart": "Repornește", "Later": "Mai târziu",
+    # morning coffee
+    "Morning coffee": "Cafeaua de dimineață",
+    "Waiting for the machine… (cancel)": "Aștept aparatul… (renunță)",
+    "The machine did not get ready in time.": "Aparatul nu a fost gata la timp.",
+    "The machine is ready": "Aparatul e gata",
+    "Wait for any rinsing to stop, put your cup under the spout, then choose.":
+        "Așteaptă să se termine clătirea, pune cana sub duză, apoi alege.",
+    # history
+    "H I S T O R Y": "I S T O R I C",
+    "Today: {}   ·   last 7 days: {}": "Azi: {}   ·   ultimele 7 zile: {}",
+    "{}: in about {} drinks": "{}: peste aproximativ {} băuturi",
+    "{}: not enough history yet": "{}: încă nu am destul istoric",
 }

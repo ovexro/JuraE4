@@ -25,6 +25,7 @@ from jura_wifi_v2 import WiFiV2Manager, MachineStatistics, DEFAULT_DONGLE_IP, DO
 from switchbot_power import BotPower, BotSetupDialog
 from jura_dialogs import Dialog, ask, tell
 from jura_i18n import LANGUAGES, set_language, tr, tr_msg
+import jura_history
 
 # ---------------------------------------------------------------------------
 # Theme
@@ -1350,6 +1351,17 @@ class ConnectionScreen(QWidget):
         center.addWidget(self.power_btn, alignment=Qt.AlignCenter)
         center.addSpacing(6)
 
+        self.morning_btn = QPushButton()
+        self.morning_btn.setFixedSize(300, 38)
+        self.morning_btn.setCursor(Qt.PointingHandCursor)
+        self.morning_btn.setFont(make_font(10, QFont.DemiBold, spacing=1))
+        self.morning_btn.setStyleSheet(
+            f"QPushButton {{ background: transparent; color: {GOLD}; border: 1px solid {GOLD_DIMMED};"
+            f" border-radius: 10px; }} QPushButton:hover {{ border-color: {GOLD}; }}")
+        self.morning_btn.hide()
+        center.addWidget(self.morning_btn, alignment=Qt.AlignCenter)
+        center.addSpacing(6)
+
         self.bot_setup_btn = QPushButton(tr("SwitchBot setup (optional)"))
         self.bot_setup_btn.setCursor(Qt.PointingHandCursor)
         self.bot_setup_btn.setFont(make_font(10))
@@ -1560,6 +1572,40 @@ class MaintenanceBar(QWidget):
         super().paintEvent(event)
 
 
+class HistoryChart(QWidget):
+    """Drinks per day for the last two weeks."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._days = []
+        self.setFixedSize(520, 130)
+
+    def set_days(self, days):
+        self._days = days
+        self.update()
+
+    def paintEvent(self, _):
+        if not self._days:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setFont(make_font(8))
+        top = max(1, max(c for _, c in self._days))
+        slot = self.width() / len(self._days)
+        base = self.height() - 22
+        for i, (date, cups) in enumerate(self._days):
+            height = (base - 18) * cups / top
+            x = i * slot + slot * 0.2
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(GOLD if cups else BORDER))
+            p.drawRoundedRect(QRectF(x, base - max(height, 2), slot * 0.6, max(height, 2)), 3, 3)
+            p.setPen(QColor(TEXT_MID))
+            if cups:
+                p.drawText(QRectF(i * slot, base - height - 16, slot, 14), Qt.AlignCenter, str(cups))
+            p.drawText(QRectF(i * slot, base + 4, slot, 16), Qt.AlignCenter, str(date.day))
+        p.end()
+
+
 class StatisticsScreen(QWidget):
     """Full-screen statistics and maintenance view."""
     back_requested = pyqtSignal()
@@ -1707,6 +1753,21 @@ class StatisticsScreen(QWidget):
         c_lay.addWidget(bars_container, alignment=Qt.AlignCenter)
         c_lay.addSpacing(36)
 
+        # -- History section --
+        history_label = QLabel(tr("H I S T O R Y"))
+        history_label.setFont(make_font(11, QFont.DemiBold, spacing=2))
+        history_label.setStyleSheet(f"color: {TEXT_DIM}; border: none;")
+        history_label.setAlignment(Qt.AlignCenter)
+        c_lay.addSpacing(24)
+        c_lay.addWidget(history_label)
+        self._chart = HistoryChart()
+        c_lay.addWidget(self._chart, alignment=Qt.AlignCenter)
+        self._history_label = QLabel("")
+        self._history_label.setFont(make_font(11))
+        self._history_label.setStyleSheet(f"color: {TEXT_MID}; border: none;")
+        self._history_label.setAlignment(Qt.AlignCenter)
+        c_lay.addWidget(self._history_label)
+
         # Status line
         self._status_label = QLabel("")
         self._status_label.setFont(make_font(10))
@@ -1745,6 +1806,18 @@ class StatisticsScreen(QWidget):
     def _animate_loading(self):
         self._load_dots = (self._load_dots + 1) % 4
         self._status_label.setText(tr("Loading statistics") + "." * self._load_dots)
+
+    def show_history(self):
+        data = jura_history.load()
+        days = jura_history.cups_per_day(data)
+        self._chart.set_days(days)
+        lines = [tr("Today: {}   ·   last 7 days: {}").format(
+            days[-1][1], sum(c for _, c in days[-7:]))]
+        for key, name in (("descaling", tr("Descaling")), ("cleaning", tr("Cleaning"))):
+            left = jura_history.cups_until_service(data, key)
+            lines.append(tr("{}: in about {} drinks").format(name, left) if left is not None
+                         else tr("{}: not enough history yet").format(name))
+        self._history_label.setText("\n".join(lines))
 
     def update_statistics(self, stats: MachineStatistics):
         if (stats.total_products == 0 and stats.cleaning_pct < 0
@@ -1901,7 +1974,21 @@ class DashboardScreen(QWidget):
         scroll_content = QWidget()
         scroll_content.setStyleSheet("background: transparent; border: none;")
         scroll_lay = QVBoxLayout(scroll_content)
-        scroll_lay.setContentsMargins(0, 20, 0, 20)
+        scroll_lay.setContentsMargins(0, 10, 0, 10)
+
+        # one click: power on, wait until ready, ask for the cup
+        self.morning_btn = QPushButton()
+        self.morning_btn.setFixedHeight(42)
+        self.morning_btn.setCursor(Qt.PointingHandCursor)
+        self.morning_btn.setFont(make_font(11, QFont.DemiBold, spacing=1))
+        self.morning_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {GOLD}; border: 1px solid {GOLD_DIMMED};
+                           border-radius: 10px; padding: 0 24px; }}
+            QPushButton:hover {{ border-color: {GOLD}; color: {GOLD_LIGHT}; }}
+        """)
+        self.morning_btn.hide()
+        scroll_lay.addWidget(self.morning_btn, alignment=Qt.AlignCenter)
+        scroll_lay.addSpacing(8)
 
         self._cards_layout = QHBoxLayout()
         self._cards_layout.setSpacing(28)
@@ -2293,6 +2380,9 @@ class JuraApp(QMainWindow):
     _machine_on = None       # last ping of the dongle while not connected
     _told_background = False
     _status_on = None        # what the connected machine reports: on / standby
+    _morning = False         # waiting for the machine to be ready for "morning coffee"
+    _morning_blockers = None
+    _morning_pressed = False  # the toggle is pressed at most once per morning coffee
 
     def __init__(self):
         super().__init__()
@@ -2399,6 +2489,11 @@ class JuraApp(QMainWindow):
         self._state_timer.start(20_000)
         QTimer.singleShot(1000, self._check_machine_state)
         self._conn_screen.power_btn.clicked.connect(self._on_power)
+        self._conn_screen.morning_btn.clicked.connect(self._on_morning)
+        self._dashboard.morning_btn.clicked.connect(self._on_morning)
+        self._morning_timer = QTimer(self)
+        self._morning_timer.setSingleShot(True)
+        self._morning_timer.timeout.connect(self._on_morning_timeout)
         self._dashboard.power_btn.clicked.connect(self._on_power)
         self._conn_screen.bot_setup_btn.clicked.connect(self._on_bot_setup)
 
@@ -2461,6 +2556,11 @@ class JuraApp(QMainWindow):
         self._tray_power.triggered.connect(self._on_power)
         self._tray_power.setVisible(False)
         menu.addAction(self._tray_power)
+
+        self._tray_morning = QAction(tr("Morning coffee"), self)
+        self._tray_morning.triggered.connect(self._on_morning)
+        self._tray_morning.setVisible(False)
+        menu.addAction(self._tray_morning)
 
         self._tray_espresso = QAction(tr("Brew Espresso"), self)
         self._tray_espresso.triggered.connect(lambda: self._tray_brew(0x02))
@@ -2613,6 +2713,14 @@ class JuraApp(QMainWindow):
         for button in (self._conn_screen.power_btn, self._dashboard.power_btn):
             button.setVisible(configured)
             button.setEnabled(not power.busy)
+        label = tr("Waiting for the machine… (cancel)") if self._morning else tr("Morning coffee")
+        for button in (self._conn_screen.morning_btn, self._dashboard.morning_btn):
+            button.setText("☕  " + label)
+            button.setVisible(configured)
+        morning = getattr(self, "_tray_morning", None)
+        if morning is not None:
+            morning.setText(label)
+            morning.setVisible(configured)
         action = getattr(self, "_tray_power", None)
         if action is not None:
             action.setText(text)
@@ -2695,10 +2803,15 @@ class JuraApp(QMainWindow):
             # reachable but no status yet: connect, then the button knows
             self._switched_off = False
             self._connect_after_power_on()
+            if self._morning:
+                self._morning_pressed = False   # nothing was pressed yet
+                return
             self._notify("SwitchBot", tr("Checking the machine first. Try again once connected."))
         if outcome in ("turned_on", "already_on"):
             self._switched_off = False
             self._connect_after_power_on()
+        if outcome in ("error", "no_response") and self._morning:
+            self._end_morning()
         if outcome in ("error", "no_response"):
             self._switched_off = False
             text = tr_msg(detail) if detail else tr("The Bot pressed, but the machine did not change state.")
@@ -2722,6 +2835,86 @@ class JuraApp(QMainWindow):
         self._stack.setCurrentWidget(self._conn_screen)
         self._conn_screen.start_animation(tr("Connecting"))
         QTimer.singleShot(3000, self._auto_connect)   # the dongle needs a moment
+
+    # -- morning coffee: power on -> wait until ready -> cup? -> brew --
+
+    def _on_morning(self, *_):
+        if self._morning:                      # second click cancels the waiting
+            self._end_morning()
+            return
+        if self._wifi.is_brewing:
+            return
+        self._morning, self._morning_blockers, self._morning_pressed = True, None, False
+        self._morning_timer.start(5 * 60_000)
+        self._refresh_power()
+        if self._wifi.is_connected and self._status_on:
+            self._check_morning(self._last_alerts or [])
+        elif not self._power.busy:
+            self._on_power()
+            self._morning_pressed = self._power.busy
+            if not self._power.busy:           # could not even start
+                self._end_morning()
+
+    def _end_morning(self):
+        self._morning = False
+        self._morning_timer.stop()
+        self._refresh_power()
+
+    def _on_morning_timeout(self):
+        self._end_morning()
+        self._notify(tr("Morning coffee"), tr("The machine did not get ready in time."),
+                     QSystemTrayIcon.Warning)
+
+    def _check_morning(self, alerts):
+        """Called with each status while waiting."""
+        bits = {bit for bit, _, _ in alerts}
+        if not self._morning:
+            return
+        if 47 in bits:
+            # connected only now and it turns out to be in standby
+            if not self._morning_pressed and not self._power.busy:
+                self._morning_pressed = True
+                self._on_power()
+            return
+        blockers = [name for bit, name, _ in alerts if bit in self._BREW_BLOCKERS_COFFEE]
+        if blockers:
+            if blockers != self._morning_blockers:
+                self._morning_blockers = blockers
+                self._notify(tr("Morning coffee"),
+                             tr("Fix first: {}").format(", ".join(tr(b) for b in blockers)),
+                             QSystemTrayIcon.Warning)
+            return
+        if 13 not in bits:                     # still heating or rinsing
+            return
+        self._end_morning()
+        self._offer_morning_cup()
+
+    def _offer_morning_cup(self):
+        self._tray_show()
+        self._stack.setCurrentWidget(self._dashboard)
+        dialog = Dialog(tr("The machine is ready"),
+                        tr("Wait for any rinsing to stop, put your cup under the spout, "
+                           "then choose."), self)
+        dialog.add_button(tr("Cancel"), 0)
+        products = [p for p in E4_PRODUCTS if p.code != 0x0D]
+        for product in products:
+            saved = self._settings.get_product(product.name)
+            volume = saved.get("volume", product.volume_default)
+            dialog.add_button(f"{tr(product.name)} · {volume} ml", product.code, primary=True)
+        # Enter must not brew by accident
+        for button in dialog.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        code = dialog.exec_()
+        product = next((p for p in products if p.code == code), None)
+        if product is None or not self._wifi.is_connected or self._wifi.is_brewing:
+            return
+        saved = self._settings.get_product(product.name)
+        self._dashboard.begin_brew_request(product.code)
+        self._on_brew(product.code,
+                      saved.get("strength", product.strength_default),
+                      saved.get("volume", product.volume_default),
+                      product.volume_step,
+                      saved.get("temperature", product.temp_default))
 
     def _on_bot_setup(self, *_):
         self._tray_show()
@@ -2834,6 +3027,8 @@ class JuraApp(QMainWindow):
             self._settings.set("dongle_ip", self._wifi._dongle_ip)
             self._settings.save()
 
+        if self._power is not None:
+            QTimer.singleShot(6000, self._snapshot_counters)
         self._dashboard.set_machine_info(info)
         self._dashboard.set_connected()
         self._stack.setCurrentWidget(self._dashboard)
@@ -2974,6 +3169,9 @@ class JuraApp(QMainWindow):
             self._notify(tr("Machine needs attention"), "\n".join(msgs), QSystemTrayIcon.Warning)
         self._dashboard.update_alerts(alerts)
         self._update_tooltip(True)
+        if self._morning:
+            # outside this signal handler: the dialog runs its own event loop
+            QTimer.singleShot(0, lambda: self._check_morning(alerts))
         if any(bit == 31 for bit, _, _ in alerts):
             # Bit 31 ("Enjoy your coffee") is a fallback safety net for the
             # rare case where the machine's own @TV completion push was
@@ -3049,6 +3247,7 @@ class JuraApp(QMainWindow):
             self._dashboard.show_error(reason)
             return
         self._stats_screen.show_loading()
+        self._stats_screen.show_history()
         self._stack.setCurrentWidget(self._stats_screen)
         self._wifi.read_statistics()
 
@@ -3064,7 +3263,17 @@ class JuraApp(QMainWindow):
         self._wifi.read_statistics()
 
     def _on_statistics_ready(self, stats):
+        try:
+            jura_history.record(stats)
+        except OSError as e:
+            logging.getLogger(__name__).warning("history not saved: %s", e)
         self._stats_screen.update_statistics(stats)
+        self._stats_screen.show_history()
+
+    def _snapshot_counters(self):
+        """Read the counters quietly after connecting, for the history."""
+        if self._wifi.is_connected and not self._wifi.is_brewing:
+            self._wifi.read_statistics()
 
     def closeEvent(self, event):
         # Minimize to tray instead of quitting (if tray is available)

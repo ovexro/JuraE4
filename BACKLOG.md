@@ -8,7 +8,6 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 - **v1.0.0 `.deb` asset was removed on 2026-12-07**: it contained the real dongle key (fixed in build-deb.sh). Consider re-pairing the dongle to get a new key.
 - **Real install verified on Mint** (see packaging/README.md); the v1.1.0 `.deb` installs and starts in Ubuntu 24.04 / Debian 12 containers (no tray or Bluetooth there).
 - **Verify PCAPdroid with a real J.O.E. capture** — the setup guide recommends it (it records the phone's own traffic, no root) but the author's keys came from a router capture.
-- **Usage history**: snapshot the lifetime counters on each connect -> cups per day/week and "descaling due in ~N cups".
 - **Notification extras**: optional sound, "what to do" hint per blocking alert, click-to-open from the balloon (QSystemTrayIcon.messageClicked -> `_tray_show`).
 - **Home Assistant / REST** bridge (same idea as the Trellis API).
 - **Mid-brew machine errors**: if `@TF` is pushed during a brew (not seen in the one logged brew) abort early instead of waiting for the 120 s timeout — needs a hardware test with a deliberately blocked machine.

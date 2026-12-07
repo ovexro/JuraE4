@@ -90,6 +90,8 @@ Single source of truth for what's implemented and what's not. Check items as the
 - Connects by itself after power-on; no "lost connection" notice after a deliberate off
 - Tray hover (and menu line): Machine ON / OFF / turning on..., plus active alerts; buttons say they go through SwitchBot
 - At login: waits up to 30 s for a late system tray before showing the window
+- Morning coffee (with a Bot): one click powers on, waits for "ready", asks for the cup, brews espresso or coffee with saved settings; second click cancels
+- History on the statistics screen: drinks per day (14 days), estimated drinks until descaling/cleaning; read quietly after each connect (jura_history.py)
 - English and Romanian interface (tray > Language, or the link on the connection screen); auto from the system locale
 - All pop-ups use the app's dark and gold look (jura_dialogs.py)
 - Connects by itself when the machine is switched on after the app gave up
