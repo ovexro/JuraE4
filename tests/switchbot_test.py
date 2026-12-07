@@ -34,9 +34,9 @@ with mock.patch.object(J.JuraApp, "_auto_connect"):
           w._conn_screen.power_btn.isHidden() and w._dashboard.power_btn.isHidden())
     w._settings.set("switchbot_address", "AA"); w._refresh_power()
     check("with a Bot, offline: turn on",
-          not w._conn_screen.power_btn.isHidden() and w._dashboard.power_btn.text() == "Turn on")
+          not w._conn_screen.power_btn.isHidden() and w._dashboard.power_btn.text() == "Turn on (SwitchBot)")
     w._refresh_power(True)
-    check("connected: turn off", w._dashboard.power_btn.text() == "Turn off")
+    check("connected: turn off", w._dashboard.power_btn.text() == "Turn off (SwitchBot)")
     with mock.patch.object(w._power, "switch") as switch, \
          mock.patch.object(J.QMessageBox, "information"):
         w._settings.set("dongle_ip", None); w._on_power()
@@ -46,6 +46,19 @@ with mock.patch.object(J.JuraApp, "_auto_connect"):
     w._switched_off, w._reconnecting, w._lost_notified = True, True, False
     w._on_lost_timeout()
     check("no 'lost connection' after turning off on purpose", not w._lost_notified)
+
+    class Tray:
+        tip = ""
+        def setToolTip(s, t): s.tip = t
+    class Line:
+        def setText(s, t): s.text = t
+    w._tray, w._tray_status, w._tray_power = Tray(), Line(), None
+    w._on_machine_state(False)
+    check("hover: machine OFF", w._tray.tip == "JURA E4\nMachine: OFF", w._tray.tip)
+    w._on_machine_state(True)
+    check("hover: on but not connected", "ON (not connected)" in w._tray.tip)
+    w._last_alerts = [(1, "Fill water", "warning")]; w._update_tooltip(True)
+    check("hover: connected, with alerts", w._tray.tip.endswith("ON (connected)\nFill water"), w._tray.tip)
 
 class Late:
     def __init__(s, appear): s.n, s.appear, s._tray, s.shown = 0, appear, None, False

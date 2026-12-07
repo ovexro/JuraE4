@@ -38,6 +38,7 @@ class BotPower(QObject):
 
     finished = pyqtSignal(str, str)      # outcome, detail
     scanned = pyqtSignal(list, str)      # [BotInfo], error
+    state = pyqtSignal(bool)             # does the machine answer on the network?
 
     def __init__(self, discover, parent=None):
         super().__init__(parent)
@@ -58,6 +59,14 @@ class BotPower(QObject):
         self.busy, self.target_on = True, turn_on
         self._submit(self._switch(address, password, host, turn_on))
         return True
+
+    def check_state(self, host):
+        async def check():
+            is_on = await asyncio.get_running_loop().run_in_executor(None, ping, host)
+            if is_on is not None:
+                self.state.emit(is_on)
+
+        self._submit(check())
 
     def scan(self):
         self._submit(self._scan())

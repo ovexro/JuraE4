@@ -88,6 +88,7 @@ Single source of truth for what's implemented and what's not. Check items as the
 - Turn machine on/off: connection screen, dashboard header, tray menu; off asks first, blocked while brewing
 - State checked (ping + dongle discovery) before every press; command never re-sent
 - Connects by itself after power-on; no "lost connection" notice after a deliberate off
+- Tray hover (and menu line): Machine ON / OFF / turning on..., plus active alerts; buttons say they go through SwitchBot
 - At login: waits up to 30 s for a late system tray before showing the window
 - `.deb` build blanks AUTH_HASH and refuses to package anything key-like
 

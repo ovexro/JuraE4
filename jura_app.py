@@ -1337,8 +1337,8 @@ class ConnectionScreen(QWidget):
         center.addSpacing(10)
 
         # Optional SwitchBot: power button (only once a Bot is configured)
-        self.power_btn = QPushButton("TURN MACHINE ON")
-        self.power_btn.setFixedSize(230, 42)
+        self.power_btn = QPushButton("TURN ON VIA SWITCHBOT")
+        self.power_btn.setFixedSize(300, 42)
         self.power_btn.setCursor(Qt.PointingHandCursor)
         self.power_btn.setFont(make_font(11, QFont.Bold, spacing=1))
         self.power_btn.setStyleSheet(f"""
@@ -1997,7 +1997,7 @@ class DashboardScreen(QWidget):
         self._led.set_warning()
         self._conn_label.setText(
             "Reconnecting..." if attempt < 3
-            else f"Machine unreachable \u2014 retrying (#{attempt})"
+            else f"Unreachable (retry {attempt})"
         )
         self._conn_label.setStyleSheet(f"color: {AMBER}; background: transparent; border: none;")
 
@@ -2270,6 +2270,7 @@ RECONNECT_DELAYS_MS = (2000, 5000, 10000, 20000, 30000)
 class JuraApp(QMainWindow):
     _power = None            # optional SwitchBot controller
     _switched_off = False    # we turned it off: losing the link is expected
+    _machine_on = None       # last ping of the dongle while not connected
 
     def __init__(self):
         super().__init__()
@@ -2364,6 +2365,12 @@ class JuraApp(QMainWindow):
             lambda host: WiFiV2Manager._udp_discover(
                 targets=[host] + WiFiV2Manager._broadcast_targets()), self)
         self._power.finished.connect(self._on_power_finished)
+        self._power.state.connect(self._on_machine_state)
+        # while there is no connection, ping tells "off" from "on, not connected"
+        self._state_timer = QTimer(self)
+        self._state_timer.timeout.connect(self._check_machine_state)
+        self._state_timer.start(20_000)
+        QTimer.singleShot(1000, self._check_machine_state)
         self._conn_screen.power_btn.clicked.connect(self._on_power)
         self._dashboard.power_btn.clicked.connect(self._on_power)
         self._conn_screen.bot_setup_btn.clicked.connect(self._on_bot_setup)
@@ -2504,9 +2511,10 @@ class JuraApp(QMainWindow):
             return
         for action in (self._tray_espresso, self._tray_coffee, self._tray_hotwater):
             action.setEnabled(connected)
-        self._tray_status.setText(
-            "Connected" if connected else "Not connected"
-        )
+        if self._power is None:
+            self._tray_status.setText("Connected" if connected else "Not connected")
+        else:
+            self._update_tooltip(connected)
 
     def _on_tray_activated(self, reason):
         if reason == QSystemTrayIcon.Trigger:
@@ -2556,8 +2564,10 @@ class JuraApp(QMainWindow):
             text = "Turning on..." if turn_on else "Turning off..."
         else:
             text = "Turn machine on" if turn_on else "Turn machine off"
-        self._conn_screen.power_btn.setText(text.upper())
-        self._dashboard.power_btn.setText(text.replace(" machine", ""))
+        short = text.replace(" machine", "")
+        self._conn_screen.power_btn.setText(f"{short} via SwitchBot".upper())
+        self._dashboard.power_btn.setText(f"{short} (SwitchBot)")
+        text = f"{text} (SwitchBot)"
         for button in (self._conn_screen.power_btn, self._dashboard.power_btn):
             button.setVisible(configured)
             button.setEnabled(not power.busy)
@@ -2566,6 +2576,35 @@ class JuraApp(QMainWindow):
             action.setText(text)
             action.setVisible(configured)
             action.setEnabled(not power.busy)
+        self._update_tooltip(connected)
+
+    def _check_machine_state(self):
+        host = self._settings.get("dongle_ip")
+        if host and not self._wifi.is_connected:
+            self._power.check_state(host)
+
+    def _on_machine_state(self, is_on):
+        self._machine_on = is_on
+        self._update_tooltip()
+
+    def _update_tooltip(self, connected=None):
+        """Hovering the tray icon says whether the machine is on."""
+        if self._power is None or not getattr(self, "_tray", None):
+            return
+        if connected is None:
+            connected = self._wifi.is_connected
+        if self._power.busy:
+            state = "Turning on..." if self._power.target_on else "Turning off..."
+            lines = [state]
+        elif connected:
+            lines = ["Machine: ON (connected)"]
+            lines += [name for _, name, _ in self._last_alerts or []]
+        elif self._machine_on is None:
+            lines = ["Machine: checking..."]
+        else:
+            lines = ["Machine: ON (not connected)" if self._machine_on else "Machine: OFF"]
+        self._tray.setToolTip("\n".join(["JURA E4"] + lines))
+        self._tray_status.setText(lines[0])
 
     def _on_power(self, *_):
         address = self._settings.get("switchbot_address")
@@ -2594,6 +2633,10 @@ class JuraApp(QMainWindow):
             self._refresh_power()
 
     def _on_power_finished(self, outcome, detail):
+        if outcome in ("turned_on", "already_on"):
+            self._machine_on = True
+        elif outcome in ("turned_off", "already_off"):
+            self._machine_on = False
         self._refresh_power()
         if outcome in ("turned_on", "already_on"):
             self._switched_off = False
@@ -2749,6 +2792,9 @@ class JuraApp(QMainWindow):
 
     def _on_disconnected(self):
         self._last_alerts = None
+        if self._power is not None:
+            self._machine_on = None
+            QTimer.singleShot(2000, self._check_machine_state)
         self._brew_safety_timer.stop()
         self._dashboard.on_brew_status_clear()
         self._update_tray_brew_actions(False)
@@ -2840,6 +2886,7 @@ class JuraApp(QMainWindow):
         if msgs:
             self._notify("Machine needs attention", "\n".join(msgs), QSystemTrayIcon.Warning)
         self._dashboard.update_alerts(alerts)
+        self._update_tooltip(True)
         if any(bit == 31 for bit, _, _ in alerts):
             # Bit 31 ("Enjoy your coffee") is a fallback safety net for the
             # rare case where the machine's own @TV completion push was
