@@ -25,5 +25,10 @@ with mock.patch.object(N.urllib.request, "urlopen") as net, mock.patch.object(J.
     with mock.patch.object(w._net, "run", side_effect=lambda f, cb: cb(None, OSError("x"))):
         w._fetch_weather()
     check("failure drops the stale reading", w._dashboard.weather_btn.text() == "Weather unavailable")
+    check("failure: retried in a minute, not in half an hour",
+          w._weather_retry.isActive() and w._weather_retry.interval() == J.WEATHER_RETRY_MS)
+    with mock.patch.object(w._net, "run", side_effect=lambda f, cb: cb((4, 0), None)):
+        w._fetch_weather()
+    check("success: no more retries", not w._weather_retry.isActive())
     w._set_place(None)
     check("removed", w._dashboard.weather_btn.text() == "Add weather…")

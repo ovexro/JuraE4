@@ -1932,8 +1932,7 @@ class StatisticsScreen(QWidget):
         self._history_label.setText("\n".join(lines))
 
     def update_statistics(self, stats: MachineStatistics):
-        if (stats.total_products == 0 and stats.cleaning_pct < 0
-                and stats.descaling_pct < 0):
+        if stats.total_products == 0:     # counters not read: never show them as 0
             self.show_message(tr("Could not read the statistics. Try Refresh."))
             return
         self._stats = stats
@@ -2554,6 +2553,8 @@ NOTIFY_ALERTS = {
     34: "Cleaning needed",
 }
 NOTIFY_LOST_AFTER_MS = 15_000   # a drop must last this long before we announce it
+ALERT_SETTLE_S = 20             # right after connecting the status can be partial
+WEATHER_RETRY_MS = 60_000
 
 
 def new_alert_notifications(alerts, already):
@@ -2577,6 +2578,7 @@ class JuraApp(QMainWindow):
     _machine_on = None       # last ping of the dongle while not connected
     _told_background = False
     _status_on = None        # what the connected machine reports: on / standby
+    _connected_at = float("-inf")
     _morning = False         # waiting for the machine to be ready for "morning coffee"
     _morning_blockers = None
     _morning_pressed = False  # the toggle is pressed at most once per morning coffee
@@ -2687,6 +2689,9 @@ class JuraApp(QMainWindow):
         self._weather_timer = QTimer(self)
         self._weather_timer.timeout.connect(self._fetch_weather)
         self._weather_timer.start(30 * 60_000)
+        self._weather_retry = QTimer(self)
+        self._weather_retry.setSingleShot(True)
+        self._weather_retry.timeout.connect(self._fetch_weather)
 
         # Optional SwitchBot power control
         self._power = BotPower(
@@ -3088,6 +3093,10 @@ class JuraApp(QMainWindow):
             self._weather_failed = error is not None
             self._weather = result              # never show a stale reading as current
             self._show_weather()
+            if error is not None:               # e.g. no network yet at login
+                self._weather_retry.start(WEATHER_RETRY_MS)
+            else:
+                self._weather_retry.stop()
 
         self._net.run(lambda: jura_info.current_weather(place), done)
 
@@ -3311,6 +3320,7 @@ class JuraApp(QMainWindow):
         self._reconnecting = False
         self._reconnect_attempts = 0
         self._switched_off = False
+        self._connected_at = time.monotonic()
         self._lost_timer.stop()
         self._conn_screen.stop_animation()
 
@@ -3497,7 +3507,13 @@ class JuraApp(QMainWindow):
             self._refresh_power(True)
             self._dashboard.set_standby(not self._status_on)
             self._update_tray_brew_actions(True)
-        msgs, self._notified_bits = new_alert_notifications(alerts, self._notified_bits)
+        msgs, current = new_alert_notifications(alerts, self._notified_bits)
+        # a machine that is off, or a status made up only of our own progress
+        # entries, says nothing about which warnings are gone
+        if self._status_on and any(bit >= 0 for bit, _, _ in alerts):
+            if time.monotonic() - self._connected_at < ALERT_SETTLE_S:
+                current |= self._notified_bits      # do not announce twice
+            self._notified_bits = current
         if self._status_on and self._lost_notified:
             self._lost_notified = False
             self._notify(tr("Machine back online"), tr("Connection to the JURA E4 restored."))

@@ -56,6 +56,15 @@ check("status: announced once, then only the NEW alert", a._tray.msgs[0][1] == "
 check("alert notification uses the Warning icon", a._tray.msgs[0][2] == QSystemTrayIcon.Warning)
 a._on_status(A(13)); a._on_status(A(13, 1)); check("returns after clearing -> announced again", len(a._tray.msgs) == 3)
 
+# ---- partial status after a reconnect / standby ----
+a = mk(); a._on_status(A(13, 1)); a._on_disconnected(); a._on_connected("JURA E4")
+a._on_status([]); a._on_status([(-2, "Rinsing", "info")]); a._on_status(A(13)); a._on_status(A(13, 1))
+check("partial status after reconnect: warning not announced twice", len(a._tray.msgs) == 1, a._tray.msgs)
+a._connected_at -= J.ALERT_SETTLE_S; a._on_status(A(13)); a._on_status(A(13, 1))
+check("once settled, a warning that comes back is announced", len(a._tray.msgs) == 2, a._tray.msgs)
+a = mk(); a._on_status(A(47, 1)); check("machine off: nothing announced", a._tray.msgs == [])
+a._on_status(A(13, 1)); check("warning still there at power-on: announced then", len(a._tray.msgs) == 1, a._tray.msgs)
+
 # ---- toggle ----
 a = mk(); a._on_notify_toggled(False); check("toggle persists to settings", a._settings.d == {"notifications": False} and a._settings.saves == 1)
 a._on_status(A(1)); check("disabled: nothing shown", a._tray.msgs == [] and a._notified_bits == {1})

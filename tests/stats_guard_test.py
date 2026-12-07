@@ -22,3 +22,6 @@ app_obj._on_show_stats(); check("open during brew: toast, no navigation, no read
 sc=app_obj._stats_screen; sc.show_loading(); app_obj._on_stats_refresh()
 check("refresh during brew: spinner replaced by message, Refresh re-enabled", not sc._load_timer.isActive() and sc._refresh_btn.isEnabled() and "while brewing" in sc._status_label.text(), sc._status_label.text())
 W.is_brewing=False; W.is_connected=True; W.calls=0; app_obj._on_show_stats(); check("normal open still loads", W.calls==1 and Stack.cur is sc and sc._load_timer.isActive())
+partial=J.MachineStatistics(); partial.cleaning_pct=60; partial.descaling_pct=10
+sc.show_loading(); sc.update_statistics(partial)
+check("counters not read: message, not zeros", "Could not read" in sc._status_label.text() and not sc._load_timer.isActive(), sc._status_label.text())
