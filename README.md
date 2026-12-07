@@ -173,7 +173,8 @@ sudo tcpdump -i <interface> -w capture.pcap port 51515
 ### Step 2: Extract the hash
 
 ```bash
-pip install scapy  # one-time dependency
+# one-time dependency (Debian, Ubuntu, Mint; elsewhere: pip install scapy in a venv)
+sudo apt install --no-install-recommends python3-scapy
 python3 tools/extract_hash.py capture.pcap
 ```
 

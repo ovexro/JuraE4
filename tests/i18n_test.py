@@ -34,3 +34,12 @@ dialog = J.BrewConfirmDialog("Coffee", 2, 100, 1)
 check("confirm dialog translated", "Prepar Cafea?" in {x.text() for x in dialog.findChildren(QLabel)})
 I.set_language("en")
 check("English is the identity", I.tr("Quit") == "Quit")
+
+with mock.patch.object(J.QSystemTrayIcon, "isSystemTrayAvailable", return_value=True), \
+     mock.patch.object(J, "ask", return_value=False):
+    w._setup_tray()
+    for code in ("ro", "en"):
+        w._on_language(code)
+        ticked = [c for c, a in w._language_actions.items() if a.isChecked()]
+        check("language menu: only " + code + " ticked after 'Later'", ticked == [code], ticked)
+    w.hide()

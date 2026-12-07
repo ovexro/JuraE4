@@ -7,13 +7,14 @@ import json
 import logging
 import sys
 import os
+import shutil
 import time
 from logging.handlers import RotatingFileHandler
 from PyQt5.QtWidgets import (
     QProgressBar,
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QSlider, QFrame, QStackedWidget,
-    QGraphicsDropShadowEffect, QDialog, QScrollArea, QLineEdit, QSystemTrayIcon, QMenu, QAction,
+    QActionGroup, QGraphicsDropShadowEffect, QDialog, QScrollArea, QLineEdit, QSystemTrayIcon, QMenu, QAction,
 )
 from PyQt5.QtCore import QPropertyAnimation, Qt, QTimer, QPointF, QRectF, QUrl, pyqtSignal, QLockFile, QProcess
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
@@ -1141,9 +1142,13 @@ class SetupScreen(QWidget):
 
         # -- Step 3: read the key --
         py = os.path.join(APP_DIR, ".venv", "bin", "python3")
-        py = py if os.path.exists(py) else "python3"
+        own_env = os.path.exists(py)
+        py = py if own_env else "python3"
         tool = os.path.join(APP_DIR, "tools", "extract_hash.py")
-        self._cmd_install = f'"{py}" -m pip install scapy'
+        # Debian, Ubuntu and Mint refuse pip on the system Python
+        self._cmd_install = (
+            "sudo apt install --no-install-recommends python3-scapy"
+            if not own_env and shutil.which("apt") else f'"{py}" -m pip install scapy')
         self._cmd_extract = f'"{py}" "{tool}" ~/Downloads/capture.pcap'
         col.addWidget(self._step(3, tr("Read the key from the recording"), [
             self._text(tr("In a terminal, run these two commands (the first one only once), "
@@ -1381,7 +1386,7 @@ class ConnectionScreen(QWidget):
         ip_row.setAlignment(Qt.AlignCenter)
 
         self._ip_input = QLineEdit()
-        self._ip_input.setPlaceholderText(tr("Dongle IP  (e.g. {})").format(DEFAULT_DONGLE_IP))
+        self._ip_input.setPlaceholderText(tr("Dongle IP  (e.g. {})").format("192.168.1.50"))
         self._ip_input.setFixedSize(230, 42)
         self._ip_input.setFont(make_font(12))
         self._ip_input.setStyleSheet(f"""
@@ -1529,7 +1534,7 @@ class ConnectionScreen(QWidget):
         self._dots = (self._dots + 1) % 4
         self._status.setText(self._anim_base_text + "." * self._dots)
 
-    def show_fallback(self, error_msg, default_ip=DEFAULT_DONGLE_IP):
+    def show_fallback(self, error_msg, default_ip=""):
         """Show error and manual connection controls."""
         self.stop_animation()
         self._status.setText(error_msg)
@@ -2449,8 +2454,9 @@ class SingleInstance:
     sends "show" over that socket -- raising the running window, even when it is
     hidden in the tray -- and exits."""
 
-    def __init__(self, lock_path=None, name="jura-desktop-single-instance"):
-        self._name = name
+    def __init__(self, lock_path=None, name=None):
+        # per user: the socket lives in the shared /tmp
+        self._name = name or f"jura-desktop-single-instance-{os.getuid()}"
         self._lock_path = lock_path or os.path.join(SETTINGS_DIR, "app.lock")
         self._lock = QLockFile(self._lock_path)
         self._server = None
@@ -2806,9 +2812,13 @@ class JuraApp(QMainWindow):
         menu.addAction(self._tray_autostart)
         language_menu = menu.addMenu(tr("Language"))
         current = self._settings.get("language", "auto")
+        group = QActionGroup(language_menu)          # only one ticked
+        self._language_actions = {}
         for code, name in LANGUAGES:
             choice = language_menu.addAction(name)
             choice.setCheckable(True)
+            group.addAction(choice)
+            self._language_actions[code] = choice
             choice.setChecked(code == current)
             choice.triggered.connect(lambda _, c=code: self._on_language(c))
         bot_setup = QAction(tr("SwitchBot setup..."), self)
@@ -3239,6 +3249,8 @@ class JuraApp(QMainWindow):
     def _on_language(self, code):
         self._settings.set("language", code)
         self._settings.save()
+        if code in getattr(self, "_language_actions", {}):   # chosen by the link
+            self._language_actions[code].setChecked(True)
         self._tray_show()
         if ask(self, "JURA", tr("Restart the app to apply the language?"),
                tr("Restart"), tr("Later")):
@@ -3294,7 +3306,7 @@ class JuraApp(QMainWindow):
             if err:
                 text += "\n\n" + tr("Last connection attempt: {}").format(tr_msg(err))
             self._conn_screen.show_fallback(
-                text, self._settings.get("dongle_ip", DEFAULT_DONGLE_IP)
+                text, self._settings.get("dongle_ip", "")
             )
 
     def _on_manual_connect(self, ip, port):
@@ -3360,7 +3372,7 @@ class JuraApp(QMainWindow):
         # All attempts exhausted — show manual fallback
         self._conn_screen.show_fallback(
             tr("Connection failed: {}").format(tr_msg(msg)),
-            self._settings.get("dongle_ip", DEFAULT_DONGLE_IP),
+            self._settings.get("dongle_ip", ""),
         )
 
     def _on_disconnected(self):
@@ -3390,7 +3402,7 @@ class JuraApp(QMainWindow):
             for w in self._conn_screen._fallback_widgets:
                 w.show()
             self._conn_screen._ip_input.setText(
-                self._settings.get("dongle_ip", DEFAULT_DONGLE_IP)
+                self._settings.get("dongle_ip", "")
             )
             return
 
@@ -3612,7 +3624,7 @@ class JuraApp(QMainWindow):
     def _on_error(self, msg):
         if self._stack.currentWidget() == self._conn_screen:
             self._conn_screen.show_fallback(
-                msg, self._settings.get("dongle_ip", DEFAULT_DONGLE_IP)
+                msg, self._settings.get("dongle_ip", "")
             )
 
     # ======================================================================

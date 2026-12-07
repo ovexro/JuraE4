@@ -24,7 +24,7 @@ check("pressing Enter in the field submits", len(got) == n + 1)
 
 texts = " ".join(l.text() for l in s.findChildren(QLabel))
 check("guide names the phone-side tool and the steps", "PCAPdroid" in texts and "J.O.E." in texts and ".pcap" in texts)
-check("commands point at the real extractor in this install", os.path.join(J.APP_DIR, "tools", "extract_hash.py") in s._cmd_extract and "pip install scapy" in s._cmd_install)
+check("commands point at the real extractor in this install", os.path.join(J.APP_DIR, "tools", "extract_hash.py") in s._cmd_extract and "scapy" in s._cmd_install)
 copy_btns = [b for b in s.findChildren(QPushButton) if b.text() == "Copy"]
 check("two Copy buttons (install + extract)", len(copy_btns) == 2)
 copy_btns[1].click(); check("Copy puts the extract command on the clipboard", QApplication.clipboard().text() == s._cmd_extract)
@@ -36,3 +36,9 @@ for b in s.findChildren(QPushButton):
     if b.text() in ("Open the PCAPdroid page", "Open the full step-by-step guide"): b.click()
 check("help buttons open the PCAPdroid page and the GitHub guide", opened == [J.PCAPDROID_URL, J.GUIDE_URL], opened)
 check("guide anchor exists in the README", "#first-time-setup-auth-hash" in J.GUIDE_URL and "## First-time setup (auth hash)" in open(os.path.join(J.APP_DIR, "README.md")).read())
+from unittest import mock
+real = os.path.exists
+with mock.patch.object(J.os.path, "exists", side_effect=lambda p: False if ".venv" in p else real(p)), \
+     mock.patch.object(J.shutil, "which", return_value="/usr/bin/apt"):
+    system = J.SetupScreen()
+check("system Python (.deb): apt, not pip", system._cmd_install.startswith("sudo apt install") and system._cmd_extract.startswith('"python3"'), system._cmd_install)
