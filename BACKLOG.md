@@ -16,6 +16,8 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 
 ## Known follow-ups
 
+- While auto-reconnecting only the saved dongle IP is tried; if the router gives it a new address, use Disconnect then Retry Discovery (or fix the IP in the router).
+
 Small tech debt, edge cases, or minor bugs noticed in passing. Not blocking anything.
 
 ### UI & frontend

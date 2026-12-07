@@ -90,6 +90,10 @@ Single source of truth for what's implemented and what's not. Check items as the
 - Connects by itself after power-on; no "lost connection" notice after a deliberate off
 - Tray hover (and menu line): Machine ON / OFF / turning on..., plus active alerts; buttons say they go through SwitchBot
 - At login: waits up to 30 s for a late system tray before showing the window
+- Connects by itself when the machine is switched on after the app gave up
+- "Change pairing key" on the connection screen (with Cancel)
+- Failed statistics read says so instead of showing zeros
+- Background balloon only once, honours the Notifications toggle; tray quick-brew switches to the dashboard
 - `.deb` build blanks AUTH_HASH and refuses to package anything key-like
 
 ## Tools — COMPLETE

@@ -1118,6 +1118,11 @@ class SetupScreen(QWidget):
         col.addWidget(self._text(
             "The key is stored only on this computer, in your settings folder, readable by you alone.",
             dim=True, align=Qt.AlignCenter))
+        # only offered when there is a key to go back to
+        self.cancel_btn = self._link_button("Cancel, keep the current key", "")
+        self.cancel_btn.clicked.disconnect()
+        self.cancel_btn.hide()
+        col.addWidget(self.cancel_btn, alignment=Qt.AlignCenter)
         col.addStretch(1)
 
     # -- building blocks --
@@ -1363,9 +1368,15 @@ class ConnectionScreen(QWidget):
             f"QPushButton:hover {{ color: {GOLD_LIGHT}; }}")
         center.addWidget(self.bot_setup_btn, alignment=Qt.AlignCenter)
 
+        self.change_key_btn = QPushButton("Change pairing key")
+        self.change_key_btn.setCursor(Qt.PointingHandCursor)
+        self.change_key_btn.setFont(make_font(10))
+        self.change_key_btn.setStyleSheet(self.bot_setup_btn.styleSheet())
+        center.addWidget(self.change_key_btn, alignment=Qt.AlignCenter)
+
         # Initially hidden
         self._fallback_widgets = [self._ip_input, self._connect_btn, self._retry_btn,
-                                  self.bot_setup_btn]
+                                  self.bot_setup_btn, self.change_key_btn]
         for w in self._fallback_widgets:
             w.hide()
 
@@ -1739,6 +1750,10 @@ class StatisticsScreen(QWidget):
         self._status_label.setText("Loading statistics" + "." * self._load_dots)
 
     def update_statistics(self, stats: MachineStatistics):
+        if (stats.total_products == 0 and stats.cleaning_pct < 0
+                and stats.descaling_pct < 0):
+            self.show_message("Could not read the statistics. Try Refresh.")
+            return
         self._stats = stats
         self._load_timer.stop()
         self._refresh_btn.setEnabled(True)
@@ -2271,6 +2286,7 @@ class JuraApp(QMainWindow):
     _power = None            # optional SwitchBot controller
     _switched_off = False    # we turned it off: losing the link is expected
     _machine_on = None       # last ping of the dongle while not connected
+    _told_background = False
 
     def __init__(self):
         super().__init__()
@@ -2317,6 +2333,9 @@ class JuraApp(QMainWindow):
         # Wire up connection screen
         self._conn_screen.manual_connect.connect(self._on_manual_connect)
         self._conn_screen.retry_requested.connect(self._on_retry)
+        self._conn_screen.change_key_btn.clicked.connect(self._on_change_key)
+        self._setup_screen.cancel_btn.clicked.connect(
+            lambda: self._stack.setCurrentWidget(self._conn_screen))
 
         # Wire up dashboard
         self._dashboard._disconnect_btn.clicked.connect(self._on_disconnect)
@@ -2541,6 +2560,7 @@ class JuraApp(QMainWindow):
         dlg = BrewConfirmDialog(product.name, strength, volume, temp, self)
         dlg.move(self.mapToGlobal(self.rect().center()) - dlg.rect().center())
         if dlg.exec_() == QDialog.Accepted:
+            self._stack.setCurrentWidget(self._dashboard)
             self._dashboard.begin_brew_request(product_code)
             self._on_brew(product_code, strength, volume, product.volume_step, temp)
 
@@ -2584,8 +2604,16 @@ class JuraApp(QMainWindow):
             self._power.check_state(host)
 
     def _on_machine_state(self, is_on):
-        self._machine_on = is_on
+        was_on, self._machine_on = self._machine_on, is_on
         self._update_tooltip()
+        # The first connect gave up while the machine was off; it has just
+        # been switched on (by hand, J.O.E., ...): connect without a click.
+        if (is_on and was_on is False and not self._power.busy
+                and not self._wifi.is_connected and not self._reconnecting
+                and not self._offline_by_user and self._wifi._auth_hash
+                and self._stack.currentWidget() is self._conn_screen):
+            self._conn_screen.start_animation("Connecting")
+            QTimer.singleShot(3000, self._auto_connect)
 
     def _update_tooltip(self, connected=None):
         """Hovering the tray icon says whether the machine is on."""
@@ -2680,6 +2708,12 @@ class JuraApp(QMainWindow):
     # ======================================================================
     # Setup
     # ======================================================================
+
+    def _on_change_key(self, *_):
+        self._reconnecting = False
+        self._reconnect_timer.stop()
+        self._setup_screen.cancel_btn.show()
+        self._stack.setCurrentWidget(self._setup_screen)
 
     def _on_hash_submitted(self, auth_hash):
         self._settings.set("auth_hash", auth_hash)
@@ -2984,12 +3018,10 @@ class JuraApp(QMainWindow):
         if self._tray and not self._quitting:
             event.ignore()
             self.hide()
-            self._tray.showMessage(
-                "JURA Desktop Control",
-                "Running in the background. Right-click the tray icon for options.",
-                QSystemTrayIcon.Information,
-                2000,
-            )
+            if not self._told_background:
+                self._told_background = True
+                self._notify("JURA Desktop Control",
+                             "Running in the background. Right-click the tray icon for options.")
             return
         # Actually quitting
         self._reconnect_timer.stop()
