@@ -128,3 +128,11 @@ Single source of truth for what's implemented and what's not. Check items as the
 - [x] A drink confirmed during a short reconnect is sent once afterwards
 - [x] Buttons wait while the machine finishes a drink
 - [x] Colour-coded, animated status pills
+
+## Audit fixes (v1.1.3)
+- [x] No "lost connection" after standby or the machine's own auto-off
+- [x] Coffee and power buttons wait for the first status after connecting
+- [x] A warning is not announced again after a short reconnect
+- [x] Statistics never show zeros for counters that could not be read
+- [x] `install.sh` completes on a clean system; `uninstall.sh` stops the running app
+- [x] Setup guide gives a scapy command that works with the `.deb`

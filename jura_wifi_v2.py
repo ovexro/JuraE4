@@ -776,6 +776,14 @@ class WiFiV2Manager(QObject):
                             said = self._parse_tf_bitmask(r[4:])
                             if said is not None:
                                 self._tf_at_drop = (said, time.monotonic())
+                    # switched itself off: say so, or the app would announce
+                    # a lost connection when the dongle disappears
+                    last = self._tf_at_drop
+                    if last and any(a[0] == 47 for a in last[0]):
+                        said = last[0]
+                        if self._filter_not_applicable(resps):
+                            said = [a for a in said if a[0] != 32]
+                        self.status_update.emit(said)
                     self._do_disconnect()
                     return
                 if resps:

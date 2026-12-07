@@ -4,7 +4,10 @@ Forward-looking list: candidate next tasks, speculative enhancements, and known 
 
 ## Candidate next tasks
 
-### Full A-to-Z audit (asked for 2026-12-07; in progress)
+### A-to-Z audit (done 2026-12-07, fixes in v1.1.3) — what is left
+Needs the machine to ask for it: messages during cleaning/descaling and hot water stages (never logged). Start at login and the tray menu were not clicked on a real desktop session. The auto-off fix is tested against the logged messages, not yet seen on hardware.
+
+### Audit scope (reference)
 Approved order, one stage at a time: SwitchBot/standby; notifications, statistics, history, clock/weather; first launch, language, tray, autostart; installers; protocol unknowns.
 The 2026-12-07 pass covered connection, status and the brew flow (tests/e2e_test.py). Still to go through end to end:
 - SwitchBot power off/on and standby, including the machine's own auto-off and the coffee button
