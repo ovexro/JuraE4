@@ -1,4 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")"
 source .venv/bin/activate
-exec python3 jura_app.py "$@"
+# full path in the process list, so uninstall.sh can find and stop it
+exec python3 "$PWD/jura_app.py" "$@"
