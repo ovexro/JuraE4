@@ -3428,7 +3428,11 @@ class JuraApp(QMainWindow):
 
         self._net.run(lambda: self._wifi._udp_discover(3.0), done)
 
+    _quitting = False
+
     def _on_disconnected(self):
+        if self._quitting:
+            return              # our own goodbye: nothing to reconnect
         self._last_alerts = None
         if self._status_on is False:
             # it said it was in standby: the dongle going away next is expected
@@ -3757,6 +3761,7 @@ class JuraApp(QMainWindow):
                              tr("Running in the background. Right-click the tray icon for options."))
             return
         # Actually quitting
+        self._quitting = True
         self._reconnect_timer.stop()
         if self._tray:
             self._tray.hide()
