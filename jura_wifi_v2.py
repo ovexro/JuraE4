@@ -49,6 +49,7 @@ DEVICE_NAME = "JURA-Desktop"
 
 BREW_COOLDOWN_SECONDS = 10
 STATUS_POLL_INTERVAL = 4
+FIRST_STATUS_POLLS = 6      # 1 s apart, right after connecting
 # Consecutive silent polls (no reply within the 2 s recv window) before the link
 # is declared dead: ~3 x (2 s + 4 s) = ~18 s. A closed/reset socket doesn't
 # wait for this -- it is treated as dead on the first failed poll.
@@ -211,8 +212,9 @@ class WiFiV2Manager(QObject):
     connect_fail     = pyqtSignal(str)
     disconnected     = pyqtSignal()
     status_update    = pyqtSignal(list)
+    machine_progress = pyqtSignal(str, int)   # (what, percent); ("", -1) = idle
     brew_started     = pyqtSignal()
-    brew_progress    = pyqtSignal(int, int)   # (percent 0-100, temperature_celsius)
+    brew_progress    = pyqtSignal(int, int)   # (percent 0-100, stage code)
     brew_error       = pyqtSignal(str)
     error            = pyqtSignal(str)
     statistics_ready = pyqtSignal(object)     # MachineStatistics
@@ -467,6 +469,18 @@ class WiFiV2Manager(QObject):
         )
         self._brew_thread.start()
 
+    # Things the dongle says unasked (status, progress, goodbye) can arrive in
+    # the middle of another exchange; they are kept for the status loop.
+    _held = ()
+
+    def _hold(self, messages):
+        keep = [r for r in messages
+                if r == "@TS" or r[:4].upper() in ("@TF:", "@TV:")]
+        if keep:
+            with self._lock:
+                self._held = [*self._held, *keep][-20:]
+        return messages
+
     def _send_recv(self, cmd: str, timeout: float = 2.0,
                    expect: Optional[str] = None) -> List[str]:
         """Thread-safe send command and receive responses (see `_recv_all`
@@ -569,6 +583,7 @@ class WiFiV2Manager(QObject):
                     raise
             self._sock = sock
             self._recv_buf = b""
+            self._held = []
 
             with self._sock_lock:
                 # Authenticate
@@ -596,11 +611,11 @@ class WiFiV2Manager(QObject):
 
                 # Start session
                 self._send("@TS:01")
-                self._recv_all(timeout=1, expect="@ts")
+                self._hold(self._recv_all(timeout=1, expect="@ts"))
 
                 # Read machine type for display
                 self._send("@TG:C0")
-                tg_resps = self._recv_all(timeout=2, expect="@tg:C0")
+                tg_resps = self._hold(self._recv_all(timeout=2, expect="@tg:C0"))
 
             self._set_connected(True)
             self._stop_event.clear()
@@ -688,8 +703,46 @@ class WiFiV2Manager(QObject):
     # Status polling
     # ======================================================================
 
+    @staticmethod
+    def _parse_progress(resps):
+        """(kind, step, total) from the last short @TV, the counter the machine
+        pushes while it runs a program on its own (rinse on power-on/off:
+        @TV:23228F<step>0F). None when no program is running."""
+        for r in reversed(resps):
+            if r.startswith("@TV:") and len(r) >= 34:
+                # a drink being poured that this app did not order
+                try:
+                    return "brew", min(int(r[32:34], 16), 100), 100
+                except ValueError:
+                    continue
+            if r.startswith("@TV:") and len(r) == 14:
+                try:
+                    raw = bytes.fromhex(r[4:])
+                except ValueError:
+                    continue
+                if raw[4] and raw[3] <= raw[4]:
+                    return f"{raw[0]:02X}", raw[3], raw[4]
+        return None
+
+    # state the machine reported as the dongle dropped the session: (alerts, when)
+    _tf_at_drop = None
+    _last_brew_end = 0.0
+
+    def _poll_wait(self, now, finishing):
+        """Ask every second while a drink is being wrapped up, so the end
+        shows at once; otherwise every STATUS_POLL_INTERVAL."""
+        recent = self._last_brew_end and now - self._last_brew_end < 30
+        return 1 if finishing or recent else STATUS_POLL_INTERVAL
+
     def _status_loop(self):
         fail_count = 0
+        last_tf = None          # the machine does not repeat @TF every poll
+        polls_without_tf = 0
+        last_done = None        # when "@TV:3E" was last seen
+        finishing = False
+        carried, self._tf_at_drop = self._tf_at_drop, None
+        if carried and time.monotonic() - carried[1] < 15:
+            last_tf = carried[0]
         while not self._stop_event.is_set():
             # Snapshot the flags, then release the lock BEFORE waiting. The
             # wait used to sit inside `with self._lock`, so during a brew this
@@ -708,6 +761,9 @@ class WiFiV2Manager(QObject):
 
             try:
                 resps = self._send_recv("@TG:C0", expect="@tg:C0")
+                with self._lock:
+                    held, self._held = list(self._held), []
+                resps = held + resps
                 if "@TS" in resps:
                     # Unsolicited @TS (upper case; our own @TS:01 is answered
                     # with a lower-case @ts) = the dongle ended the session --
@@ -715,6 +771,11 @@ class WiFiV2Manager(QObject):
                     # (@TV:23228F..0F) in jura.log. Nothing more will be
                     # answered, so reconnect now instead of timing out.
                     logger.warning("V2 status: session ended by dongle (@TS), disconnecting")
+                    for r in resps:
+                        if r[:4].upper() == "@TF:":
+                            said = self._parse_tf_bitmask(r[4:])
+                            if said is not None:
+                                self._tf_at_drop = (said, time.monotonic())
                     self._do_disconnect()
                     return
                 if resps:
@@ -724,12 +785,47 @@ class WiFiV2Manager(QObject):
                     # The full @TF bitmask wins; @tg:C0 is only the fallback.
                     alerts = None
                     for r in resps:
-                        if alerts is None and r[:4].upper() == "@TF:":
-                            alerts = self._parse_tf_bitmask(r[4:])
-                    if alerts is None:
-                        tg = next((r for r in resps if r.startswith("@tg:C0")), None)
-                        if tg is not None:
+                        if r[:4].upper() == "@TF:":
+                            said = self._parse_tf_bitmask(r[4:])
+                            if said is not None:
+                                alerts = said
+                    progress = self._parse_progress(resps)
+                    busy = progress is not None and progress[1] < progress[2]
+                    tg = next((r for r in resps if r.startswith("@tg:C0")), None)
+                    if alerts is not None:
+                        last_tf = alerts
+                    elif last_tf is not None:
+                        alerts = last_tf
+                    elif busy or any(r.startswith("@TV:3E") for r in resps):
+                        alerts = []
+                    elif tg is not None:
+                        # never guess "Coffee ready" straight after connecting:
+                        # give the machine a few seconds to say what it is
+                        # doing, asking often so the screen catches up fast
+                        polls_without_tf += 1
+                        if polls_without_tf >= FIRST_STATUS_POLLS:
                             alerts = self._parse_status_v2(tg[4:])
+                        else:
+                            fail_count = 0
+                            self._stop_event.wait(1)
+                            continue
+                    now = time.monotonic()
+                    if any(r.startswith("@TV:3E") for r in resps):
+                        last_done = now
+                    # not every quick poll carries it: hold until the machine
+                    # sends a new status, or stays silent about it for a while
+                    finishing = (last_done is not None and now - last_done < 6
+                                 and not any(r[:4].upper() == "@TF:" for r in resps))
+                    if finishing:
+                        # drink poured, the machine is still clearing up
+                        alerts = [a for a in (alerts or []) if a[0] != 13]
+                        alerts.append((-3, "Finishing", "info"))
+                    if busy:
+                        what = {"23": "Rinsing", "brew": "Pouring"}.get(progress[0], "Machine busy")
+                        self.machine_progress.emit(what, progress[1] * 100 // progress[2])
+                        alerts = [a for a in alerts if a[0] != 13] + [(-2, what, "info")]
+                    else:
+                        self.machine_progress.emit("", -1)
                     if alerts is not None:
                         if self._filter_not_applicable(resps):
                             # Bit 32 ("Filter alert") was set in every one of
@@ -761,7 +857,7 @@ class WiFiV2Manager(QObject):
                 logger.exception("V2 status poll failed")
                 fail_count += 1
 
-            self._stop_event.wait(STATUS_POLL_INTERVAL)
+            self._stop_event.wait(self._poll_wait(time.monotonic(), finishing))
 
     @staticmethod
     def _filter_not_applicable(resps: List[str]) -> bool:
@@ -841,7 +937,7 @@ class WiFiV2Manager(QObject):
         try:
             # 1. Maintenance percentages (@TG:C0)
             #    3 bytes: Cleaning %, Filter %, Descaling % (255 = N/A)
-            for r in self._send_recv("@TG:C0", expect="@tg:C0"):
+            for r in self._hold(self._send_recv("@TG:C0", expect="@tg:C0")):
                 if r.startswith("@tg:C0") and len(r) >= 12:
                     try:
                         b = bytes.fromhex(r[6:12])
@@ -854,7 +950,7 @@ class WiFiV2Manager(QObject):
 
             # 2. Maintenance counters (@TG:43)
             #    2 bytes each: Cleaning, Filter, Descaling, ...
-            for r in self._send_recv("@TG:43", expect="@tg:43"):
+            for r in self._hold(self._send_recv("@TG:43", expect="@tg:43")):
                 if r.startswith("@tg:43"):
                     hex_data = r[6:]
                     try:
@@ -899,7 +995,7 @@ class WiFiV2Manager(QObject):
         0xFFFF = product does not exist on this machine.
         """
         cmd = f"@TR:32,{page_hex}"
-        for r in self._send_recv(cmd, timeout=3, expect="@tr:"):
+        for r in self._hold(self._send_recv(cmd, timeout=3, expect="@tr:")):
             r_lower = r.lower()
             if not (r_lower.startswith(f"@tr:32,{page_hex}") or r_lower.startswith("@tr:00")):
                 continue  # skip unsolicited messages (e.g. @TF push)
@@ -1047,12 +1143,13 @@ class WiFiV2Manager(QObject):
                 self.brew_progress.emit(100, 0)
                 return True
             if len(hex_data) >= 30:
-                # Full @TV: byte 14 = progress, byte 0 = temperature
+                # Full @TV: byte 14 = progress, byte 0 = stage code (0x39 at the
+                # start, then 0x3C) -- NOT a temperature
                 try:
                     pct = int(hex_data[28:30], 16)
-                    temp_c = int(hex_data[0:2], 16)
-                    logger.debug("V2 brew: %d%% temp=%d°C", pct, temp_c)
-                    self.brew_progress.emit(min(pct, 100), temp_c)
+                    stage = int(hex_data[0:2], 16)
+                    logger.debug("V2 brew: %d%% stage=%02X", pct, stage)
+                    self.brew_progress.emit(min(pct, 100), stage)
                     return pct >= 100
                 except ValueError:
                     pass

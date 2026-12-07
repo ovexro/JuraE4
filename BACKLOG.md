@@ -4,6 +4,15 @@ Forward-looking list: candidate next tasks, speculative enhancements, and known 
 
 ## Candidate next tasks
 
+### Full A-to-Z audit (asked for 2026-12-07; in progress)
+Approved order, one stage at a time: SwitchBot/standby; notifications, statistics, history, clock/weather; first launch, language, tray, autostart; installers; protocol unknowns.
+The 2026-12-07 pass covered connection, status and the brew flow (tests/e2e_test.py). Still to go through end to end:
+- SwitchBot power off/on and standby, including the machine's own auto-off and the coffee button
+- Statistics, history estimates, clock/weather, notifications (e.g. a warning announced twice after a reconnect)
+- First-launch pairing, language switch, tray, single instance, start at login
+- install.sh and the .deb on a clean system
+- Protocol unknowns: messages during cleaning/descaling (never logged), hot water stages, `@TV:21`
+
 Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autostart, installer and setup guide have shipped):
 - v1.1.1 released 2026-12-07 (MIT license). Ideas: show "rinsing" in the coffee-button flow; rediscover the dongle while reconnecting.
 - **Real install verified on Mint** (see packaging/README.md); the v1.1.1 `.deb` installs and starts in Ubuntu 24.04 / Debian 12 containers (no tray or Bluetooth there).

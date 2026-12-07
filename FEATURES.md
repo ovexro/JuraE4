@@ -120,3 +120,11 @@ Single source of truth for what's implemented and what's not. Check items as the
 ## Not Feasible
 - Plug-and-play pairing (dongle rejects empty/random hashes — not feasible without factory reset)
 - Multiple machine support (only one E4 — build if needed)
+
+## Live machine state (v1.1.2)
+- [x] Brew stages (grinding, preparing, pouring, finishing) on the card and in the status bar
+- [x] Rinse progress bar from the machine's own counter
+- [x] Never shows "Coffee ready" while rinsing, pouring or reconnecting
+- [x] A drink confirmed during a short reconnect is sent once afterwards
+- [x] Buttons wait while the machine finishes a drink
+- [x] Colour-coded, animated status pills

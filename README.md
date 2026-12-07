@@ -31,10 +31,11 @@ The app remembers how you like it.
 ## While it pours
 
 <p align="center">
-  <img src="docs/screenshots/brewing.png" width="860" alt="The Espresso card shows a cup filling: 60 percent, 27 of 45 ml, 60 degrees">
+  <img src="docs/screenshots/brewing.png" width="860" alt="The Espresso card shows a cup filling, with the millilitres poured so far">
 </p>
 
-The progress and temperature come from the machine itself. The cup only starts
+The stages and the progress come from the machine itself: grinding, preparing,
+pouring, finishing. The cup only starts
 filling once the machine has accepted the order, and if there is no water, no
 beans or the grounds container is full, you are told that instead.
 
@@ -242,7 +243,7 @@ Key commands:
 | `@TG:43` | Maintenance counters |
 | `@TR:32,XX` | Product counters (lifetime totals) |
 | `@TP:` | Brew command (product, strength, volume, temperature) |
-| `@TV:` | Brew progress push (real-time % and temperature) |
+| `@TV:` | Brew progress push (stage, poured and target volume, %) |
 | `@TF:` | Machine status bitmask (40+ alerts), pushed with every poll |
 | `@TS` (push) | Dongle ended the session (seen right after the machine's auto-off) |
 

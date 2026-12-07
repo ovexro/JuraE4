@@ -7,13 +7,15 @@ import json
 import logging
 import sys
 import os
+import time
 from logging.handlers import RotatingFileHandler
 from PyQt5.QtWidgets import (
+    QProgressBar,
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QSlider, QFrame, QStackedWidget,
     QGraphicsDropShadowEffect, QDialog, QScrollArea, QLineEdit, QSystemTrayIcon, QMenu, QAction,
 )
-from PyQt5.QtCore import Qt, QTimer, QPointF, QRectF, QUrl, pyqtSignal, QLockFile, QProcess
+from PyQt5.QtCore import QPropertyAnimation, Qt, QTimer, QPointF, QRectF, QUrl, pyqtSignal, QLockFile, QProcess
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtGui import (
     QFont, QColor, QPainter, QPen, QPainterPath, QLinearGradient,
@@ -94,10 +96,18 @@ def card_shadow():
     return s
 
 
+def tooltip_style():
+    """Set on the widget itself: an ancestor's transparent background would
+    otherwise leave the tooltip a dark, unreadable box."""
+    return (f" QToolTip {{ color: {TEXT}; background-color: {BG_ELEVATED};"
+            f" border: 1px solid {GOLD_DIMMED}; padding: 5px 9px; }}")
+
+
 def clock_widget(alignment):
     label = QLabel()
     label.setFont(make_font(11))
-    label.setStyleSheet(f"color: {TEXT_MID}; background: transparent; border: none;")
+    label.setStyleSheet(f"QLabel {{ color: {TEXT_MID}; background: transparent; border: none; }}"
+                        + tooltip_style())
     label.setAlignment(alignment | Qt.AlignVCenter)
     label.setToolTip(jura_info.zone_name())
     return label
@@ -110,7 +120,7 @@ def weather_widget(alignment):
     side = "right" if alignment == Qt.AlignRight else "left"
     button.setStyleSheet(
         f"QPushButton {{ color: {TEXT_MID}; background: transparent; border: none;"
-        f" text-align: {side}; }} QPushButton:hover {{ color: {GOLD_LIGHT}; }}")
+        f" text-align: {side}; }} QPushButton:hover {{ color: {GOLD_LIGHT}; }}" + tooltip_style())
     return button
 
 
@@ -364,25 +374,56 @@ class AlertPill(QFrame):
         "warning": (AMBER, "#1a1400"),
         "error": (RED, "#1a0808"),
         "info": (TEXT_MID, BG_ELEVATED),
+        "water": ("#4aa8e8", "#08182a"),
+        "calm": ("#3fc1b0", "#06201d"),
+        "gold": (GOLD, "#1c1608"),
     }
+    # what a state means wins over the severity the protocol table gives it
+    STATE_COLORS = {
+        "Heating up": "error", "Rinsing": "water", "Coffee rinsing": "water",
+        "System filling": "water", "Fill system": "water",
+        "Please wait": "warning", "Machine busy": "warning",
+        "Energy save": "calm", "Welcome": "gold", "Goodbye": "gold",
+        "Enjoy your coffee": "success", "Finishing": "gold",
+        "Grinding": "warning", "Preparing": "gold", "Pouring": "gold",
+    }
+    # things in progress get moving dots
+    WORKING = ("Heating up", "Rinsing", "Coffee rinsing", "System filling",
+               "Please wait", "Machine busy", "Reconnecting...", "Finishing",
+               "Grinding", "Preparing", "Pouring")
 
     def __init__(self, text, severity="info", parent=None):
         super().__init__(parent)
+        severity = self.STATE_COLORS.get(text, severity)
+        working = text in self.WORKING
         text = tr(text)
         fg, bg = self.SEVERITY_COLORS.get(severity, (TEXT_DIM, BG_ELEVATED))
+        # scoped by name: a bare "QFrame" rule also padded the label and cut it
+        self.setObjectName("pill")
         self.setStyleSheet(f"""
-            QFrame {{
-                background-color: {bg};
-                border: 1px solid {fg};
-                border-radius: 15px;
-                padding: 6px 18px;
-            }}
+            QFrame#pill {{ background-color: {bg}; border: 1px solid {fg};
+                           border-radius: 15px; }}
         """)
         lbl = QLabel(text, self)
         lbl.setStyleSheet(f"color: {fg}; font-size: 13px; font-weight: 600; background: transparent; border: none;")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setContentsMargins(16, 7, 16, 7)
         lay.addWidget(lbl, alignment=Qt.AlignCenter)
+        if working:
+            self._label, self._text, self._dots = lbl, text.rstrip(". \u2026"), 0
+            self._colors = (fg, bg)
+            self._timer = QTimer(self)
+            self._timer.timeout.connect(self._tick)
+            self._tick()
+            self._timer.start(450)
+
+    def _tick(self):
+        """One more dot each time; the unlit ones keep the width steady."""
+        self._dots = self._dots % 3 + 1
+        fg, bg = self._colors
+        self._label.setText(
+            f'{self._text} <span style="color:{fg}">{"." * self._dots}</span>'
+            f'<span style="color:{bg}">{"." * (3 - self._dots)}</span>')
 
 
 # ---------------------------------------------------------------------------
@@ -405,7 +446,10 @@ class BrewingAnimationWidget(QWidget):
         self._duration_ms = volume_ml * 250
         self._live_mode = False  # True when driven by real machine data
         self._waiting = True  # True until first live data or fallback timeout
-        self._temperature = 0  # live temperature from machine (Celsius)
+        self._stage = 0        # stage code the machine reports with its progress
+        self._grinds = True    # False for hot water
+        self._pour_start = None
+        self._last_rise = 0.0
         self._show_enjoy = False  # True after 100% — shows completion message
         self._steam_particles = []
         self.setFixedSize(220, 280)
@@ -416,6 +460,14 @@ class BrewingAnimationWidget(QWidget):
         self._waiting_timeout = QTimer(self)
         self._waiting_timeout.setSingleShot(True)
         self._waiting_timeout.timeout.connect(self._exit_waiting)
+
+    def _draw_working(self, painter, rect, word):
+        """The word with one, two, three dots; the word itself stays put."""
+        metrics = painter.fontMetrics()
+        left = rect.x() + (rect.width() - metrics.horizontalAdvance(word + " ...")) / 2
+        painter.drawText(QRectF(left, rect.y(), rect.width(), rect.height()),
+                         Qt.AlignLeft | Qt.AlignVCenter,
+                         word + " " + "." * (self._frame // 14 % 3 + 1))
 
     def _exit_waiting(self):
         """Fallback: start non-live time-based animation if no live data arrived."""
@@ -434,20 +486,28 @@ class BrewingAnimationWidget(QWidget):
         self._active = True
         self._live_mode = False
         self._waiting = True
-        self._temperature = 0
+        self._stage = 0
+        self._pour_start = None
         self._show_enjoy = False
         self._init_steam()
         self._timer.start()
         self._waiting_timeout.start(15000)
         self.update()
 
-    def set_live_progress(self, percent: int, temperature: int = 0):
+    GRINDING = 0x39
+
+    def set_live_progress(self, percent: int, stage: int = 0):
         """Set progress from real machine data (0-100%). Switches to live mode."""
         self._live_mode = True
         self._waiting = False
         self._waiting_timeout.stop()
-        self._target_progress = min(percent, 100) / 100.0
-        self._temperature = temperature
+        target = min(percent, 100) / 100.0
+        if target > self._target_progress:
+            self._last_rise = time.monotonic()
+            if self._pour_start is None:
+                self._pour_start = (self._last_rise, target)
+        self._target_progress = target
+        self._stage = stage
         if percent >= 100 and self._active and not self._show_enjoy:
             self._show_enjoy = True
             QTimer.singleShot(2500, self.stop)
@@ -465,10 +525,21 @@ class BrewingAnimationWidget(QWidget):
         self._elapsed += 33
         if self._live_mode:
             # Smoothly interpolate toward real target
-            diff = self._target_progress - self._progress
-            self._progress += diff * 0.12
-            if abs(diff) < 0.002:
-                self._progress = self._target_progress
+            target = self._target_progress
+            diff = target - self._progress
+            if diff > 0.002 or target in (0.0, 1.0):
+                self._progress += diff * 0.12
+                if abs(diff) < 0.002:
+                    self._progress = target
+            elif self._pour_start is not None:
+                # the machine reports every ~2 s: keep pouring at the pace
+                # seen so far, never more than one step ahead of it
+                since, first = self._pour_start
+                took = self._last_rise - since
+                rate = (target - first) / took if took > 0 and target > first else 0.04
+                rate = min(max(rate, 0.02), 0.12)
+                self._progress = min(self._progress + rate * 0.033,
+                                     max(self._progress, min(target + 0.09, 0.99)))
         elif not self._waiting:
             # Non-live fallback (only after waiting timeout expires)
             self._progress = min(1.0, self._elapsed / self._duration_ms)
@@ -664,31 +735,26 @@ class BrewingAnimationWidget(QWidget):
             p.setFont(make_font(13, QFont.DemiBold))
             p.drawText(QRectF(0, text_base + 6, w, 24), Qt.AlignCenter,
                        tr("Preparing\u2026"))
-        elif self._live_mode and self._progress < 0.02 and self._temperature > 0:
-            # Heating/grinding phase — prominent pulsing display
+        elif self._live_mode and self._target_progress == 0:
+            # nothing in the cup yet
+            grinding = self._grinds and self._stage == self.GRINDING
             pulse = 0.5 + 0.5 * math.sin(self._frame * 0.08)
-            heat_color = QColor(AMBER)
-            heat_color.setAlpha(int(160 + 80 * pulse))
-            p.setPen(heat_color)
+            color = QColor(AMBER if grinding else GOLD_LIGHT)
+            color.setAlpha(int(160 + 80 * pulse))
+            p.setPen(color)
             p.setFont(make_font(13, QFont.DemiBold))
-            p.drawText(QRectF(0, text_base + 4, w, 24), Qt.AlignCenter,
-                       tr("Heating up\u2026"))
-            p.setPen(QColor(AMBER))
-            p.setFont(make_font(11))
-            p.drawText(QRectF(0, text_base + 26, w, 22), Qt.AlignCenter,
-                       f"{self._temperature}\u00b0C")
+            self._draw_working(p, QRectF(0, text_base + 6, w, 24),
+                               tr("Grinding") if grinding else tr("Preparing"))
         else:
-            # Normal brewing — volume + temperature
             dispensed = int(self._volume_ml * self._progress)
             p.setPen(QColor(GOLD_LIGHT))
             p.setFont(make_font(11, QFont.DemiBold))
             p.drawText(QRectF(0, text_base + 6, w, 24), Qt.AlignCenter,
                        f"{dispensed} / {self._volume_ml} ml")
-            if self._live_mode and self._temperature > 0:
-                p.setPen(QColor(AMBER if self._temperature < 60 else GREEN))
+            if self._live_mode:
+                p.setPen(QColor(AMBER))
                 p.setFont(make_font(9))
-                p.drawText(QRectF(0, text_base + 28, w, 18), Qt.AlignCenter,
-                           f"{self._temperature}\u00b0C")
+                self._draw_working(p, QRectF(0, text_base + 28, w, 18), tr("Pouring"))
         p.end()
 
 
@@ -879,6 +945,7 @@ class ProductCard(QFrame):
     def set_brewing(self, active):
         if active:
             vol = self._snap_volume(self._slider.value())
+            self._brew_anim._grinds = self._product.code != 0x0D
             self._brew_anim.start(volume_ml=vol)
             self._stack.setCurrentIndex(1)
             self._brew_btn.setEnabled(False)
@@ -2081,6 +2148,21 @@ class DashboardScreen(QWidget):
         self._alert_layout.addSpacing(8)
         self._alert_layout.addStretch()
 
+        # Live progress of what the machine is doing on its own (rinsing...)
+        self._progress = QProgressBar(self)     # floats: nothing moves under it
+        self._progress.setRange(0, 1000)
+        self._progress.setFixedHeight(22)
+        self._progress.setAlignment(Qt.AlignCenter)
+        self._progress_what = ""
+        self._progress_percent = 0
+        self._progress_dots = 0
+        self._dots_timer = QTimer(self)
+        self._dots_timer.setInterval(450)
+        self._dots_timer.timeout.connect(self._tick_progress)
+        self._progress.hide()
+        self._progress_anim = QPropertyAnimation(self._progress, b"value", self)
+        self._progress_anim.setDuration(3500)       # about one status poll
+
         main.addWidget(self._alert_bar)
 
         # Toast area
@@ -2116,6 +2198,49 @@ class DashboardScreen(QWidget):
             # the machine has actually acknowledged the brew.
             self.begin_brew_request(code)
             self.brew_requested.emit(code, strength, vol_ml, step, temp)
+
+    def _place_progress(self):
+        """Over the empty strip just above the status bar."""
+        self._progress.setGeometry(0, self._alert_bar.y() - self._progress.height(),
+                                   self.width(), self._progress.height())
+        self._progress.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self._place_progress)
+
+    def set_machine_progress(self, what, percent):
+        self._progress_anim.stop()
+        if percent < 0:
+            self._progress.hide()
+            self._dots_timer.stop()
+            return
+        target = percent * 10
+        start = self._progress.value() if not self._progress.isHidden() else target
+        chunk = "#2f6f9f" if what == "Rinsing" else GOLD_DARK
+        self._progress.setStyleSheet(f"""
+            QProgressBar {{ background: {BG_ELEVATED}; border: none; color: {TEXT};
+                            font-size: 12px; font-weight: 700; }}
+            QProgressBar::chunk {{ background: {chunk}; }}
+        """)
+        self._progress_what, self._progress_percent = what, percent
+        self._tick_progress()
+        self._dots_timer.start()
+        self._progress.setValue(max(0, min(start, target)))
+        self._place_progress()
+        self._progress.show()
+        self._progress_anim.setStartValue(self._progress.value())
+        self._progress_anim.setEndValue(target)
+        self._progress_anim.start()
+
+    def _tick_progress(self):
+        self._progress_dots = self._progress_dots % 3 + 1
+        dots = " ." * self._progress_dots + "  " * (3 - self._progress_dots)
+        self._progress.setFormat(
+            f"{tr(self._progress_what)}{dots}   {self._progress_percent}%")
+
+    def show_waiting(self):
+        self._show_toast(tr("Reconnecting \u2014 your drink starts in a moment\u2026"), AMBER)
 
     def begin_brew_request(self, code):
         """User confirmed a brew: lock every BREW button at once (no
@@ -2169,6 +2294,9 @@ class DashboardScreen(QWidget):
         if key == getattr(self, "_alerts_key", None):
             return
         self._alerts_key = key
+        # what the user actually sees, next to what the machine sent
+        logging.getLogger("jura_ui").info(
+            "status bar: %s", ", ".join(name for _, name, _ in alerts) or "All clear")
         # Clear old pills (keep the STATUS label and spacer)
         while self._alert_layout.count() > 3:
             item = self._alert_layout.takeAt(2)
@@ -2206,7 +2334,17 @@ class DashboardScreen(QWidget):
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brewing(False)
-            card.set_brew_locked(False)
+            card.set_brew_locked(self._finishing)
+
+    _finishing = False
+
+    def set_finishing(self, active):
+        self._finishing = active
+        if active:
+            self.update_alerts([(-3, "Finishing", "info")])
+        elif self._brewing_card_idx is None and self._pending_brew_code is None:
+            for card in self._cards:
+                card.set_brew_locked(False)
 
     def on_brew_status_clear(self):
         """Safety clear — resets all cards (idempotent with _on_brew_anim_finished)."""
@@ -2214,14 +2352,14 @@ class DashboardScreen(QWidget):
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brewing(False)
-            card.set_brew_locked(False)
+            card.set_brew_locked(self._finishing)
 
     def _on_brew_anim_finished(self):
         """Active card's animation completed — show enjoy toast, unlock other cards."""
         self._show_toast(tr("Enjoy your coffee!"), GOLD)
         self._brewing_card_idx = None
         for card in self._cards:
-            card.set_brew_locked(False)
+            card.set_brew_locked(self._finishing)
 
     def _show_toast(self, text, color):
         self._toast.setText(text)
@@ -2504,6 +2642,7 @@ class JuraApp(QMainWindow):
         self._wifi.connect_fail.connect(self._on_connect_failed)
         self._wifi.disconnected.connect(self._on_disconnected)
         self._wifi.status_update.connect(self._on_status)
+        self._wifi.machine_progress.connect(self._dashboard.set_machine_progress)
         self._wifi.brew_started.connect(self._on_brew_started)
         self._wifi.brew_progress.connect(self._on_brew_progress)
         self._wifi.brew_error.connect(self._on_brew_error)
@@ -3048,7 +3187,8 @@ class JuraApp(QMainWindow):
             button.setAutoDefault(False)
         code = dialog.exec_()
         product = next((p for p in products if p.code == code), None)
-        if product is None or not self._wifi.is_connected or self._wifi.is_brewing:
+        if product is None or self._wifi.is_brewing or not (
+                self._wifi.is_connected or self._reconnecting):
             return
         saved = self._settings.get_product(product.name)
         self._dashboard.begin_brew_request(product.code)
@@ -3206,11 +3346,15 @@ class JuraApp(QMainWindow):
     def _on_disconnected(self):
         self._last_alerts = None
         self._status_on = None
+        self._end_finishing()           # the drop after a drink is its end
         if self._power is not None:
             self._machine_on = None
             QTimer.singleShot(2000, self._check_machine_state)
         self._brew_safety_timer.stop()
         self._dashboard.on_brew_status_clear()
+        self._dashboard.set_machine_progress("", -1)
+        # no stale "Coffee ready" while the link is down
+        self._dashboard.update_alerts([(-1, "Reconnecting...", "warning")])
         self._update_tray_brew_actions(False)
 
         if self._user_disconnect:
@@ -3248,6 +3392,7 @@ class JuraApp(QMainWindow):
         self._user_disconnect = True
         self._offline_by_user = True
         self._reconnecting = False
+        self._queued_brew = None
         self._reconnect_timer.stop()
         was_connected = self._wifi.is_connected
         self._wifi.disconnect_machine()
@@ -3257,7 +3402,28 @@ class JuraApp(QMainWindow):
             # transition here (the button used to do nothing in that state).
             self._on_disconnected()
 
+    # The dongle ends the session on its own (right after warm-up, and after a
+    # drink); a drink confirmed during those few seconds is sent afterwards.
+    BREW_WAIT_MS = 15_000
+    _queued_brew = None
+    _reconnecting = False
+    _offline_by_user = False
+
+    def _expire_queued_brew(self, request):
+        if self._queued_brew is request:
+            self._queued_brew = None
+            self._dashboard.on_brew_error("Not connected - nothing was brewed")
+
     def _on_brew(self, code, strength, vol_ml, step, temp):
+        if (self._reconnecting and not self._offline_by_user
+                and not self._wifi.is_connected):
+            request = (code, strength, vol_ml, step, temp)
+            self._queued_brew = request
+            self._dashboard.show_waiting()
+            QTimer.singleShot(self.BREW_WAIT_MS,
+                              lambda: self._expire_queued_brew(request))
+            return
+        self._queued_brew = None            # never two drinks for one wish
         if self._wifi.is_brewing:
             # Toast only: on_brew_error would reset the running brew's card.
             self._dashboard.show_error(tr("A brew is already in progress"))
@@ -3289,15 +3455,30 @@ class JuraApp(QMainWindow):
 
     def _brew_blockers(self, code):
         """Names of active alerts that would prevent brewing `code`."""
+        if self._finishing:
+            return ["wait until it finishes"]
         if not self._last_alerts:
             return []
         if any(bit == 47 for bit, _, _ in self._last_alerts):
             return ["Machine is off"]
+        if any(bit == -2 for bit, _, _ in self._last_alerts):
+            return ["wait until it finishes"]
         bits = self._BREW_BLOCKERS_WATER if code == 0x0D else self._BREW_BLOCKERS_COFFEE
         return [name for bit, name, _ in self._last_alerts if bit in bits]
 
     def _on_status(self, alerts):
+        if self._finishing:
+            if any(bit == -3 for bit, _, _ in alerts):
+                self._finishing_seen = True
+            elif self._finishing_seen:
+                self._end_finishing()
+            else:
+                alerts = [x for x in alerts if x[0] != 13] + [(-3, "Finishing", "info")]
         self._last_alerts = alerts
+        if self._queued_brew is not None:
+            # checked against this fresh status, like any other brew
+            request, self._queued_brew = self._queued_brew, None
+            QTimer.singleShot(0, lambda: self._on_brew(*request))
         was_on, self._status_on = self._status_on, not any(bit == 47 for bit, _, _ in alerts)
         if self._power is not None and was_on != self._status_on:
             self._refresh_power(True)
@@ -3331,15 +3512,51 @@ class JuraApp(QMainWindow):
     def _on_brew_started(self):
         self._brew_timer.stop()  # Cancel any stale brew-clear from old status polls
         self._dashboard.on_brew_started()
+        self._show_brew_stage("Preparing")
         self._brew_safety_timer.start(120_000)
 
-    def _on_brew_progress(self, percent, temperature):
-        self._dashboard.on_brew_progress(percent, temperature)
+    # After 100 % the machine is busy for another ~15 s; an order sent then
+    # is lost, so the buttons wait. Ends with its own report (or its session
+    # drop), at the latest after FINISH_MAX_MS.
+    FINISH_MAX_MS = 30_000
+    _finishing = False
+    _finishing_seen = False
+    _finish_round = 0
+
+    _last_alerts = None
+
+    def _show_brew_stage(self, name):
+        """The status bar follows the drink: no polls arrive while it pours,
+        so "Coffee ready" would otherwise sit there the whole time."""
+        keep = [x for x in (self._last_alerts or []) if x[0] >= 0 and x[0] != 13]
+        self._dashboard.update_alerts([(-4, name, "info")] + keep)
+
+    def _start_finishing(self):
+        self._finishing, self._finishing_seen = True, False
+        self._finish_round += 1
+        this = self._finish_round
+        QTimer.singleShot(self.FINISH_MAX_MS,
+                          lambda: this == self._finish_round and self._end_finishing())
+        self._dashboard.set_finishing(True)
+
+    def _end_finishing(self):
+        if self._finishing:
+            self._finishing = False
+            self._dashboard.set_finishing(False)
+
+    def _on_brew_progress(self, percent, stage):
+        self._dashboard.on_brew_progress(percent, stage)
+        if percent < 100:
+            grinding = (percent == 0 and stage == BrewingAnimationWidget.GRINDING
+                        and self._brew_name != "Hot Water")
+            self._show_brew_stage("Grinding" if grinding else
+                                  "Preparing" if percent == 0 else "Pouring")
         if percent >= 100:
             self._brew_safety_timer.stop()
             self._brew_timer.start(3000)
             if not self._brew_notified:   # 100% can arrive twice (full + short @TV)
                 self._brew_notified = True
+                self._start_finishing()
                 if not self._window_in_use():
                     self._notify(tr("{} is ready").format(tr(self._brew_name or tr("Coffee"))), tr("Enjoy your coffee!"))
 

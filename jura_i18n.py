@@ -95,7 +95,13 @@ RO = {
     # dashboard
     "Connected": "Conectat", "Statistics": "Statistici", "Disconnect": "Deconectează", "STATUS": "STARE",
     "Sending to machine…": "Trimit la aparat…", "Machine off": "Aparat oprit",
-    "Reconnecting...": "Reconectare...", "Unreachable (retry {})": "Inaccesibil (încercarea {})",
+    "Grinding": "Măcinare", "Preparing": "Pregătire", "Pouring": "Turnare",
+    "Finishing": "Se finalizează",
+    "Rinsing": "Clătire", "Machine busy": "Aparatul lucrează",
+    "wait until it finishes": "așteaptă să termine",
+    "Reconnecting...": "Reconectare...",
+    "Reconnecting — your drink starts in a moment…": "Mă reconectez — băutura pornește imediat…",
+    "Not connected - nothing was brewed": "Neconectat - nu s-a preparat nimic", "Unreachable (retry {})": "Inaccesibil (încercarea {})",
     "All clear": "Totul în regulă", "Brewing started!": "Prepararea a început!", "Brew failed: {}": "Preparare eșuată: {}",
     # alerts
     "Insert tray": "Pune tava", "Fill water": "Pune apă", "Empty grounds": "Golește zațul",
