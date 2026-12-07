@@ -27,7 +27,14 @@ echo "Building ${PKG} ${VERSION}..."
 # --- App files -> /opt/jura-desktop ------------------------------------
 APPDIR="$STAGE/opt/jura-desktop"
 mkdir -p "$APPDIR/tools"
-cp jura_app.py jura_wifi_v2.py jura_protocol.py "$APPDIR/"
+cp jura_app.py jura_wifi_v2.py jura_protocol.py switchbot_power.py switchbot_ble.py "$APPDIR/"
+# The working copy of jura_wifi_v2.py may hold the maintainer's real dongle key
+# (hidden from git with --assume-unchanged). It must never reach a package.
+sed -i -E 's/^AUTH_HASH[[:space:]]*=.*/AUTH_HASH = ""  # set in the app on first launch/' "$APPDIR/jura_wifi_v2.py"
+[ "$(grep -c '^AUTH_HASH = ""' "$APPDIR/jura_wifi_v2.py")" = 1 ] || { echo "Error: could not blank AUTH_HASH" >&2; exit 1; }
+if grep -qE '[0-9A-Fa-f]{48,}' "$APPDIR"/*.py; then
+    echo "Error: something that looks like a key is in the package sources" >&2; exit 1
+fi
 cp icon.svg icon_48.png icon_64.png icon_128.png icon_256.png "$APPDIR/"
 cp tools/extract_hash.py "$APPDIR/tools/"
 cp README.md "$APPDIR/"

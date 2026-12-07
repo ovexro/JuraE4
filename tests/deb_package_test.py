@@ -47,7 +47,8 @@ try:
 
     listing = subprocess.run(["dpkg-deb", "-c", deb], capture_output=True, text=True).stdout
     for path in ("./opt/jura-desktop/jura_app.py", "./opt/jura-desktop/jura_wifi_v2.py",
-                 "./opt/jura-desktop/jura_protocol.py", "./opt/jura-desktop/tools/extract_hash.py",
+                 "./opt/jura-desktop/jura_protocol.py", "./opt/jura-desktop/switchbot_power.py",
+                 "./opt/jura-desktop/switchbot_ble.py", "./opt/jura-desktop/tools/extract_hash.py",
                  "./usr/bin/jura-desktop", "./usr/share/applications/jura-desktop.desktop",
                  "./usr/share/icons/hicolor/256x256/apps/jura-desktop.png",
                  "./usr/share/icons/hicolor/scalable/apps/jura-desktop.svg"):
@@ -57,6 +58,8 @@ try:
 
     extract = os.path.join(work, "extract")
     subprocess.run(["dpkg-deb", "-x", deb, extract], check=True)
+    wifi_src = open(os.path.join(extract, "opt/jura-desktop/jura_wifi_v2.py")).read()
+    check("package carries NO dongle key", '\nAUTH_HASH = ""' in wifi_src)
     launcher = open(os.path.join(extract, "usr/bin/jura-desktop")).read()
     check("launcher runs the extracted jura_app.py", "/opt/jura-desktop/jura_app.py" in launcher and "run.sh" not in launcher, launcher)
     check("launcher script is valid sh", subprocess.run(["sh", "-n", os.path.join(extract, "usr/bin/jura-desktop")]).returncode == 0)

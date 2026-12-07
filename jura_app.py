@@ -11,6 +11,7 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QSlider, QFrame, QStackedWidget,
     QGraphicsDropShadowEffect, QDialog, QScrollArea, QLineEdit, QSystemTrayIcon, QMenu, QAction,
+    QMessageBox,
 )
 from PyQt5.QtCore import Qt, QTimer, QPointF, QRectF, QUrl, pyqtSignal, QLockFile
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
@@ -22,6 +23,7 @@ from PyQt5.QtGui import (
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 from jura_protocol import E4_PRODUCTS, Product
 from jura_wifi_v2 import WiFiV2Manager, MachineStatistics, DEFAULT_DONGLE_IP, DONGLE_PORT
+from switchbot_power import BotPower, BotSetupDialog
 
 # ---------------------------------------------------------------------------
 # Theme
@@ -1332,9 +1334,38 @@ class ConnectionScreen(QWidget):
         """)
         self._retry_btn.clicked.connect(self.retry_requested.emit)
         center.addWidget(self._retry_btn, alignment=Qt.AlignCenter)
+        center.addSpacing(10)
+
+        # Optional SwitchBot: power button (only once a Bot is configured)
+        self.power_btn = QPushButton("TURN MACHINE ON")
+        self.power_btn.setFixedSize(230, 42)
+        self.power_btn.setCursor(Qt.PointingHandCursor)
+        self.power_btn.setFont(make_font(11, QFont.Bold, spacing=1))
+        self.power_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {GOLD};
+                color: {TEXT_DARK};
+                border: none;
+                border-radius: 10px;
+            }}
+            QPushButton:hover {{ background-color: {GOLD_LIGHT}; }}
+            QPushButton:disabled {{ background-color: {GOLD_DIMMED}; }}
+        """)
+        self.power_btn.hide()
+        center.addWidget(self.power_btn, alignment=Qt.AlignCenter)
+        center.addSpacing(6)
+
+        self.bot_setup_btn = QPushButton("SwitchBot setup (optional)")
+        self.bot_setup_btn.setCursor(Qt.PointingHandCursor)
+        self.bot_setup_btn.setFont(make_font(10))
+        self.bot_setup_btn.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: none; color: {TEXT_DIM}; }}"
+            f"QPushButton:hover {{ color: {GOLD_LIGHT}; }}")
+        center.addWidget(self.bot_setup_btn, alignment=Qt.AlignCenter)
 
         # Initially hidden
-        self._fallback_widgets = [self._ip_input, self._connect_btn, self._retry_btn]
+        self._fallback_widgets = [self._ip_input, self._connect_btn, self._retry_btn,
+                                  self.bot_setup_btn]
         for w in self._fallback_widgets:
             w.hide()
 
@@ -1808,6 +1839,25 @@ class DashboardScreen(QWidget):
         h_lay.addWidget(stats_btn)
         h_lay.addSpacing(8)
 
+        self.power_btn = QPushButton("Turn off")
+        self.power_btn.setFixedHeight(40)
+        self.power_btn.setCursor(Qt.PointingHandCursor)
+        self.power_btn.setFont(make_font(11, QFont.DemiBold))
+        self.power_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {GOLD};
+                border: 1px solid {GOLD_DIMMED};
+                border-radius: 10px;
+                padding: 0 20px;
+            }}
+            QPushButton:hover {{ border-color: {GOLD}; color: {GOLD_LIGHT}; }}
+            QPushButton:disabled {{ color: {TEXT_DIM}; border-color: {BORDER}; }}
+        """)
+        self.power_btn.hide()
+        h_lay.addWidget(self.power_btn)
+        h_lay.addSpacing(8)
+
         disc_btn = QPushButton("Disconnect")
         disc_btn.setFixedHeight(40)
         disc_btn.setCursor(Qt.PointingHandCursor)
@@ -2218,6 +2268,9 @@ RECONNECT_DELAYS_MS = (2000, 5000, 10000, 20000, 30000)
 
 
 class JuraApp(QMainWindow):
+    _power = None            # optional SwitchBot controller
+    _switched_off = False    # we turned it off: losing the link is expected
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("JURA Desktop Control")
@@ -2306,9 +2359,19 @@ class JuraApp(QMainWindow):
         self._lost_timer.setSingleShot(True)
         self._lost_timer.timeout.connect(self._on_lost_timeout)
 
+        # Optional SwitchBot power control
+        self._power = BotPower(
+            lambda host: WiFiV2Manager._udp_discover(
+                targets=[host] + WiFiV2Manager._broadcast_targets()), self)
+        self._power.finished.connect(self._on_power_finished)
+        self._conn_screen.power_btn.clicked.connect(self._on_power)
+        self._dashboard.power_btn.clicked.connect(self._on_power)
+        self._conn_screen.bot_setup_btn.clicked.connect(self._on_bot_setup)
+
         # System tray
         self._quitting = False
         self._setup_tray()
+        self._refresh_power()
 
         # Launch: setup screen if no hash, otherwise auto-connect
         if self._wifi._auth_hash:
@@ -2360,6 +2423,11 @@ class JuraApp(QMainWindow):
         menu.addAction(show_action)
         menu.addSeparator()
 
+        self._tray_power = QAction("Turn machine on", self)
+        self._tray_power.triggered.connect(self._on_power)
+        self._tray_power.setVisible(False)
+        menu.addAction(self._tray_power)
+
         self._tray_espresso = QAction("Brew Espresso", self)
         self._tray_espresso.triggered.connect(lambda: self._tray_brew(0x02))
         menu.addAction(self._tray_espresso)
@@ -2383,6 +2451,9 @@ class JuraApp(QMainWindow):
         self._tray_autostart.setChecked(autostart_enabled())
         self._tray_autostart.toggled.connect(set_autostart)
         menu.addAction(self._tray_autostart)
+        bot_setup = QAction("SwitchBot setup...", self)
+        bot_setup.triggered.connect(self._on_bot_setup)
+        menu.addAction(bot_setup)
         self._tray_status = QAction("Not connected", self)
         self._tray_status.setEnabled(False)
         menu.addAction(self._tray_status)
@@ -2394,7 +2465,7 @@ class JuraApp(QMainWindow):
 
         self._tray.setContextMenu(menu)
         self._tray.show()
-        self._update_tray_brew_actions(False)
+        self._update_tray_brew_actions(self._wifi.is_connected)
 
     # -- Desktop notifications (system tray balloons) --
 
@@ -2418,7 +2489,8 @@ class JuraApp(QMainWindow):
         return self.isVisible() and not self.isMinimized() and self.isActiveWindow()
 
     def _on_lost_timeout(self):
-        if self._reconnecting and not self._offline_by_user:
+        if (self._reconnecting and not self._offline_by_user
+                and not self._switched_off):
             self._lost_notified = True
             self._notify(
                 "Lost connection to the machine",
@@ -2427,6 +2499,7 @@ class JuraApp(QMainWindow):
             )
 
     def _update_tray_brew_actions(self, connected):
+        self._refresh_power(connected)
         if not self._tray:
             return
         for action in (self._tray_espresso, self._tray_coffee, self._tray_hotwater):
@@ -2466,6 +2539,100 @@ class JuraApp(QMainWindow):
     def _tray_quit(self):
         self._quitting = True
         self.close()
+
+    # ======================================================================
+    # SwitchBot power (optional)
+    # ======================================================================
+
+    def _refresh_power(self, connected=None):
+        power = self._power
+        if power is None:
+            return
+        if connected is None:
+            connected = self._wifi.is_connected
+        configured = bool(self._settings.get("switchbot_address"))
+        turn_on = power.target_on if power.busy else not connected
+        if power.busy:
+            text = "Turning on..." if turn_on else "Turning off..."
+        else:
+            text = "Turn machine on" if turn_on else "Turn machine off"
+        self._conn_screen.power_btn.setText(text.upper())
+        self._dashboard.power_btn.setText(text.replace(" machine", ""))
+        for button in (self._conn_screen.power_btn, self._dashboard.power_btn):
+            button.setVisible(configured)
+            button.setEnabled(not power.busy)
+        action = getattr(self, "_tray_power", None)
+        if action is not None:
+            action.setText(text)
+            action.setVisible(configured)
+            action.setEnabled(not power.busy)
+
+    def _on_power(self, *_):
+        address = self._settings.get("switchbot_address")
+        if not address or self._power.busy:
+            return
+        turn_on = not self._wifi.is_connected
+        host = self._settings.get("dongle_ip")
+        if not host:
+            self._tray_show()
+            QMessageBox.information(
+                self, "SwitchBot",
+                "Connect to the machine once first, so the app can tell whether it is on.")
+            return
+        if not turn_on:
+            if self._wifi.is_brewing:
+                self._dashboard.show_error("Wait for the brew to finish")
+                return
+            self._tray_show()
+            if QMessageBox.question(self, "SwitchBot", "Turn the machine off?") != QMessageBox.Yes:
+                return
+            if self._wifi.is_brewing or self._power.busy:
+                return
+        if self._power.switch(address, self._settings.get("switchbot_password", ""),
+                              host, turn_on):
+            self._switched_off = not turn_on
+            self._refresh_power()
+
+    def _on_power_finished(self, outcome, detail):
+        self._refresh_power()
+        if outcome in ("turned_on", "already_on"):
+            self._switched_off = False
+            self._connect_after_power_on()
+        if outcome in ("error", "no_response"):
+            self._switched_off = False
+            text = detail or "The Bot pressed, but the machine did not change state."
+            if self._window_in_use():
+                QMessageBox.warning(self, "SwitchBot", text)
+            else:
+                self._notify("SwitchBot", text, QSystemTrayIcon.Warning)
+        elif outcome in ("turned_on", "turned_off") and not self._window_in_use():
+            self._notify("SwitchBot", "Machine switched " + outcome.rsplit("_", 1)[1] + ".")
+
+    def _connect_after_power_on(self):
+        self._offline_by_user = False
+        if self._wifi.is_connected:
+            return
+        if self._reconnecting:
+            # a retry is already scheduled or in flight: just make it come soon
+            self._reconnect_attempts = 0
+            if self._reconnect_timer.isActive():
+                self._reconnect_timer.start(3000)
+            return
+        self._stack.setCurrentWidget(self._conn_screen)
+        self._conn_screen.start_animation("Connecting")
+        QTimer.singleShot(3000, self._auto_connect)   # the dongle needs a moment
+
+    def _on_bot_setup(self, *_):
+        self._tray_show()
+        dialog = BotSetupDialog(self._power,
+                                self._settings.get("switchbot_address", ""),
+                                self._settings.get("switchbot_password", ""), self)
+        if dialog.exec_() == QDialog.Accepted:
+            address, password = dialog.values()
+            self._settings.set("switchbot_address", address)
+            self._settings.set("switchbot_password", password)
+            self._settings.save()
+            self._refresh_power()
 
     # ======================================================================
     # Setup
@@ -2536,6 +2703,7 @@ class JuraApp(QMainWindow):
             return
         self._reconnecting = False
         self._reconnect_attempts = 0
+        self._switched_off = False
         self._lost_timer.stop()
         if self._lost_notified:
             self._lost_notified = False
@@ -2806,6 +2974,21 @@ def _setup_logging():
     root.addHandler(handler)
 
 
+def wait_for_tray(window, tries=15, delay_ms=2000):
+    """At login the panel may load after us: keep trying for ~30 s, and only
+    then fall back to a visible window."""
+    def attempt(left):
+        window._setup_tray()
+        if window._tray:
+            return
+        if left > 1:
+            QTimer.singleShot(delay_ms, lambda: attempt(left - 1))
+        else:
+            window.show()
+
+    QTimer.singleShot(delay_ms, lambda: attempt(tries))
+
+
 def main():
     _setup_logging()
     app = QApplication(sys.argv)
@@ -2841,8 +3024,10 @@ def main():
     app.aboutToQuit.connect(guard.release)
     # --minimized (used by "Start at login"): come up in the tray, no window --
     # but only when a tray exists, otherwise the app would be unreachable.
-    if not ("--minimized" in sys.argv[1:] and window._tray):
+    if "--minimized" not in sys.argv[1:]:
         window.show()
+    elif not window._tray:
+        wait_for_tray(window)
     sys.exit(app.exec_())
 
 

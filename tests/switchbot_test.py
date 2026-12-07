@@ -1,0 +1,63 @@
+"""Optional SwitchBot power control, and the late-tray fallback. No hardware."""
+import asyncio, os, sys, tempfile
+os.environ["QT_QPA_PLATFORM"] = "offscreen"; os.environ["HOME"] = tempfile.mkdtemp()
+import site; sys.path.append(site.getusersitepackages())
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from unittest import mock
+from PyQt5.QtWidgets import QApplication
+app = QApplication([])
+import jura_app as J, switchbot_ble, switchbot_power as P
+
+def check(n, c, x=""): print(("PASS " if c else "FAIL ") + n, x, flush=True)
+
+def run(turn_on, pings, found=()):
+    power = P.BotPower(lambda host: list(found))
+    async def go():
+        with mock.patch.object(P, "ping", side_effect=pings), \
+             mock.patch.object(P, "POLL_SECONDS", 0), \
+             mock.patch.object(switchbot_ble, "send", mock.AsyncMock()) as send:
+            outcome, _ = await power.run_switch("AA", "", "h", turn_on)
+        return outcome, send.await_count
+    return asyncio.run(go())
+
+check("on: presses once, waits for the dongle", run(True, [False, False, True]) == ("turned_on", 1))
+check("on while pingable: no press", run(True, [True]) == ("already_on", 0))
+check("on, no ping but discovery answers: no press", run(True, [False], ["dongle"]) == ("already_on", 0))
+check("off while off: no press", run(False, [False]) == ("already_off", 0))
+check("off: presses once", run(False, [True, False]) == ("turned_off", 1))
+check("no ping tool: never presses", run(True, [None]) == ("error", 0))
+check("no state change: reported", run(True, [False] * 100) == ("no_response", 1))
+
+with mock.patch.object(J.JuraApp, "_auto_connect"):
+    w = J.JuraApp()
+    check("without a Bot nothing is shown",
+          w._conn_screen.power_btn.isHidden() and w._dashboard.power_btn.isHidden())
+    w._settings.set("switchbot_address", "AA"); w._refresh_power()
+    check("with a Bot, offline: turn on",
+          not w._conn_screen.power_btn.isHidden() and w._dashboard.power_btn.text() == "Turn on")
+    w._refresh_power(True)
+    check("connected: turn off", w._dashboard.power_btn.text() == "Turn off")
+    with mock.patch.object(w._power, "switch") as switch, \
+         mock.patch.object(J.QMessageBox, "information"):
+        w._settings.set("dongle_ip", None); w._on_power()
+        check("unknown dongle address: no press", not switch.called)
+        w._settings.set("dongle_ip", "h"); w._on_power()
+        check("known address: asks to turn on", switch.call_args[0][3] is True)
+    w._switched_off, w._reconnecting, w._lost_notified = True, True, False
+    w._on_lost_timeout()
+    check("no 'lost connection' after turning off on purpose", not w._lost_notified)
+
+class Late:
+    def __init__(s, appear): s.n, s.appear, s._tray, s.shown = 0, appear, None, False
+    def _setup_tray(s):
+        s.n += 1
+        if s.n == s.appear: s._tray = True
+    def show(s): s.shown = True
+
+from PyQt5.QtCore import QEventLoop, QTimer
+def spin(ms):
+    loop = QEventLoop(); QTimer.singleShot(ms, loop.quit); loop.exec_()
+a, b = Late(3), Late(99)
+J.wait_for_tray(a, tries=5, delay_ms=5); J.wait_for_tray(b, tries=5, delay_ms=5); spin(300)
+check("late tray is picked up, window stays hidden", a._tray and not a.shown)
+check("no tray at all: window shown", b.shown and b.n == 5)

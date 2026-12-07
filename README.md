@@ -36,6 +36,21 @@ A premium Linux desktop app for controlling the **JURA E4** coffee machine throu
 - Dark theme with gold accents, large high-contrast controls (usable at the 900x680 minimum window size)
 - Custom-painted SVG/PNG icons (`icon.svg`, PNGs) — point a `.desktop` file at `run.sh` for a menu launcher
 
+### Power on/off with a SwitchBot (optional)
+The WiFi dongle only exists while the machine is on, so the app cannot power it
+up over WiFi. With a [SwitchBot Bot](https://www.switch-bot.com/) mounted on the
+machine's power button, it can, over Bluetooth:
+
+- Choose the Bot under **SwitchBot setup** (connection screen or tray menu)
+- **Turn machine on / off** appears in the window and in the tray menu
+- The app connects by itself once the machine is up
+- The button is a toggle, so the app checks the real state before every press
+- Needs a Bluetooth LE adapter, the Bot in *press* mode, and one earlier
+  successful connection to the machine
+
+Without a Bot nothing changes. For a Bot on other devices see
+[SwitchBot Desktop](https://github.com/ovexro/switchbot-desktop).
+
 ## Screenshots
 
 <p align="center">
@@ -92,7 +107,7 @@ The pictures are rendered from the app's own widgets with sample data (no machin
 Download the latest `jura-desktop_<version>_all.deb` from [Releases](https://github.com/ovexro/JuraE4/releases), then:
 
 ```bash
-sudo apt install ./jura-desktop_1.0.0_all.deb
+sudo apt install ./jura-desktop_1.1.0_all.deb
 ```
 
 `apt` pulls in `python3-pyqt5` and `python3-bleak` for you. Remove it with `sudo apt remove jura-desktop` (keeps your settings). To build it yourself instead of downloading, see `packaging/README.md`.
