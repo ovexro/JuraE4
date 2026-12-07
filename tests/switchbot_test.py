@@ -73,6 +73,43 @@ with mock.patch.object(J.JuraApp, "_auto_connect"):
     w._last_alerts = [(1, "Fill water", "warning")]; w._update_tooltip(True)
     check("hover: connected, with alerts", w._tray.tip.endswith("ON (connected)\nFill water"), w._tray.tip)
 
+with mock.patch.object(J.JuraApp, "_auto_connect"):
+    w = J.JuraApp()
+    w._settings.set("switchbot_address", "AA"); w._settings.set("dongle_ip", "h")
+    w._wifi._connected, w._status_on = True, None
+    w._refresh_power()
+    check("connected, no status yet: power button waits", not w._dashboard.power_btn.isEnabled())
+    with mock.patch.object(w, "_on_power") as press:
+        w._on_morning()
+        check("coffee button before the first status: waits, asks nothing",
+              w._morning and not press.called)
+    w._on_status([(13, "Coffee ready", "success")])
+    check("first status: power button usable", w._dashboard.power_btn.isEnabled())
+    w._end_morning()
+    for language_text in ("Aparat oprit", "Inaccesibil (încercarea 12)"):
+        w._dashboard.set_machine_info("JURA E4 — WiFi V2 (192.168.100.105)")
+        w._dashboard._conn_label.setText(language_text)
+        w._dashboard.power_btn.setText("Pornește (SwitchBot)")
+        w._stack.setCurrentWidget(w._dashboard)
+        w.resize(1060, 740); w.show(); app.processEvents()
+        label = w._dashboard._machine_label
+        check("header address not cut: " + language_text,
+              label.width() >= label.sizeHint().width(), f"{label.width()}/{label.sizeHint().width()}")
+        w.hide()
+
+with mock.patch.object(J.JuraApp, "_auto_connect"):
+    for status, expected, name in (
+            ((47, "Standby", "info"), False, "dongle gone after standby: no 'lost connection'"),
+            ((13, "Coffee ready", "success"), True, "dongle gone while on: still announced")):
+        w = J.JuraApp()
+        w._wifi._connected = True
+        w._on_status([status])
+        w._wifi._connected = False
+        with mock.patch.object(w, "_try_reconnect"), mock.patch.object(w, "_notify") as note:
+            w._on_disconnected()
+            w._on_lost_timeout()
+            check(name, note.called == expected)
+
 class Late:
     def __init__(s, appear): s.n, s.appear, s._tray, s.shown = 0, appear, None, False
     def _setup_tray(s):

@@ -2012,7 +2012,7 @@ class DashboardScreen(QWidget):
         self._conn_label.setFont(make_font(11))
         self._conn_label.setStyleSheet(f"color: {GREEN}; background: transparent; border: none;")
         h_lay.addWidget(self._conn_label)
-        h_lay.addSpacing(16)
+        h_lay.addSpacing(12)
 
         stats_btn = QPushButton(tr("Statistics"))
         stats_btn.setFixedHeight(40)
@@ -2258,8 +2258,13 @@ class DashboardScreen(QWidget):
         self._show_toast(tr_msg(msg), RED)
 
     def set_machine_info(self, info):
-        short = info[:40] if len(info) > 40 else info
-        self._machine_label.setText(short)
+        # "JURA" is already next to it, and a long line gets cut off
+        short = info.replace("JURA ", "", 1).replace(" — WiFi V2 (", " · ").rstrip(")")
+        self._machine_label.setText(short[:40])
+        self._machine_label.setToolTip(info)
+        self._machine_label.setStyleSheet(
+            f"QLabel {{ color: {TEXT_DIM}; background: transparent; border: none; }}"
+            + tooltip_style())
 
     def set_connected(self):
         self._led.set_connected()
@@ -2827,6 +2832,7 @@ class JuraApp(QMainWindow):
         self._settings.save()
 
     def _notify(self, title, text, icon=None):
+        logging.getLogger("jura_ui").info("notify: %s | %s", title, text.replace("\n", ", "))
         if not self._tray or not self._notifications_enabled():
             return
         self._tray.showMessage(
@@ -2910,6 +2916,8 @@ class JuraApp(QMainWindow):
         turn_on = power.target_on if power.busy else (
             not connected or self._status_on is False)
         verb = "on" if turn_on else "off"
+        # just connected, no status yet: on and standby look the same
+        unsure = connected and self._status_on is None
         if power.busy:
             busy = tr("Turning on...") if turn_on else tr("Turning off...")
             labels = (tr(busy).upper(), tr(busy), tr(busy))
@@ -2921,7 +2929,7 @@ class JuraApp(QMainWindow):
         text = labels[2]
         for button in (self._conn_screen.power_btn, self._dashboard.power_btn):
             button.setVisible(configured)
-            button.setEnabled(not power.busy)
+            button.setEnabled(not power.busy and not unsure)
         label = (tr("Waiting for the machine… (cancel)") if self._morning
                  else jura_info.coffee_name(datetime.datetime.now().hour))
         for button in (self._conn_screen.morning_btn, self._dashboard.morning_btn):
@@ -2935,7 +2943,7 @@ class JuraApp(QMainWindow):
         if action is not None:
             action.setText(text)
             action.setVisible(configured)
-            action.setEnabled(not power.busy)
+            action.setEnabled(not power.busy and not unsure)
         self._update_tooltip(connected)
 
     def _check_machine_state(self):
@@ -3130,6 +3138,8 @@ class JuraApp(QMainWindow):
         self._refresh_power()
         if self._wifi.is_connected and self._status_on:
             self._check_morning(self._last_alerts or [])
+        elif self._wifi.is_connected and self._status_on is None:
+            pass                               # the first status decides
         elif not self._power.busy:
             self._on_power()
             self._morning_pressed = self._power.busy
@@ -3345,6 +3355,9 @@ class JuraApp(QMainWindow):
 
     def _on_disconnected(self):
         self._last_alerts = None
+        if self._status_on is False:
+            # it said it was in standby: the dongle going away next is expected
+            self._switched_off = True
         self._status_on = None
         self._end_finishing()           # the drop after a drink is its end
         if self._power is not None:
