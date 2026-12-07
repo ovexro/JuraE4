@@ -7,7 +7,7 @@ Forward-looking list: candidate next tasks, speculative enhancements, and known 
 - Optional notification sound; a "what to do" hint per blocking alert.
 
 ### A-to-Z audit (done 2026-12-07, fixes in v1.1.3) — what is left
-Needs the machine to ask for it: messages during cleaning/descaling (never logged). The E4 state codes are listed in the J.O.E. APK, `assets/documents/xml/EF1031/1.3.xml` (PROGRESS_STATE_INTAKE). Start at login and the tray menu were not clicked on a real desktop session. The auto-off fix is tested against the logged messages, not yet seen on hardware.
+Needs the machine to ask for it: messages during cleaning/descaling (never logged). The E4 state codes are listed in the J.O.E. APK, `assets/documents/xml/EF1031/1.3.xml` (PROGRESS_STATE_INTAKE). Start at login: the autostart entry is written correctly; the launch after a new login is not confirmed yet.
 
 ### Audit scope (reference)
 Approved order, one stage at a time: SwitchBot/standby; notifications, statistics, history, clock/weather; first launch, language, tray, autostart; installers; protocol unknowns.
