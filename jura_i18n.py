@@ -168,6 +168,19 @@ RO = {
     "The machine is ready": "Aparatul e gata",
     "Wait for any rinsing to stop, put your cup under the spout, then choose.":
         "Așteaptă să se termine clătirea, pune cana sub duză, apoi alege.",
+    "Noon coffee": "Cafeaua de prânz", "Afternoon coffee": "Cafeaua de după-amiază",
+    "Evening coffee": "Cafeaua de seară", "Night coffee": "Cafeaua de noapte",
+    # clock and weather
+    "Mon Tue Wed Thu Fri Sat Sun": "Lun Mar Mie Joi Vin Sâm Dum",
+    "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec": "ian feb mar apr mai iun iul aug sep oct nov dec",
+    "Clear": "Senin", "Partly cloudy": "Parțial noros", "Cloudy": "Noros", "Fog": "Ceață",
+    "Snow": "Ninsoare", "Thunderstorm": "Furtună", "Rain": "Ploaie",
+    "Add weather…": "Adaugă vremea…", "Weather unavailable": "Vreme indisponibilă", "Weather": "Vremea",
+    "Weather data: Open-Meteo.com. Click to change the city.": "Date meteo: Open-Meteo.com. Click pentru alt oraș.",
+    "Type your city. Only this name and its coordinates are sent to Open-Meteo.com. Leave empty to turn weather off.":
+        "Scrie orașul tău. Doar numele lui și coordonatele ajung la Open-Meteo.com. Lasă gol ca să oprești vremea.",
+    "City": "Oraș", "City not found.": "Nu am găsit orașul.",
+    "Could not reach the weather service.": "Nu am putut contacta serviciul meteo.",
     # history
     "H I S T O R Y": "I S T O R I C",
     "Today: {}   ·   last 7 days: {}": "Azi: {}   ·   ultimele 7 zile: {}",

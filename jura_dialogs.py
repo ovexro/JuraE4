@@ -12,7 +12,7 @@ QLabel {{ background: transparent; border: none; color: {TEXT_MID}; font-size: 1
 QLabel#dialogTitle {{ color: {TEXT}; font-size: 20px; font-weight: 600; }}
 QPushButton {{
     background: transparent; color: {TEXT_MID}; border: 1px solid {GOLD_DIMMED};
-    border-radius: 10px; padding: 0 22px; min-height: 42px; font-size: 13px; font-weight: 600;
+    border-radius: 10px; padding: 0 14px; min-height: 42px; font-size: 13px; font-weight: 600;
 }}
 QPushButton:hover {{ border-color: {GOLD}; color: {TEXT}; }}
 QPushButton#primary {{ background: {GOLD}; color: {TEXT_DARK}; border: none; }}
@@ -42,7 +42,7 @@ class Dialog(QDialog):
         outer.setContentsMargins(0, 0, 0, 0)
         card = QFrame(objectName="dialogCard")
         card.setStyleSheet(STYLE)
-        card.setFixedWidth(460)
+        card.setFixedWidth(500)
         outer.addWidget(card)
         layout = QVBoxLayout(card)
         layout.setContentsMargins(30, 26, 30, 22)

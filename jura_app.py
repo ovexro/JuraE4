@@ -2,6 +2,7 @@
 JURA Desktop Control — Premium coffee machine dashboard
 """
 
+import datetime
 import json
 import logging
 import sys
@@ -26,6 +27,7 @@ from switchbot_power import BotPower, BotSetupDialog
 from jura_dialogs import Dialog, ask, tell
 from jura_i18n import LANGUAGES, set_language, tr, tr_msg
 import jura_history
+import jura_info
 
 # ---------------------------------------------------------------------------
 # Theme
@@ -90,6 +92,26 @@ def card_shadow():
     s.setOffset(0, 4)
     s.setColor(QColor(0, 0, 0, 90))
     return s
+
+
+def clock_widget(alignment):
+    label = QLabel()
+    label.setFont(make_font(11))
+    label.setStyleSheet(f"color: {TEXT_MID}; background: transparent; border: none;")
+    label.setAlignment(alignment | Qt.AlignVCenter)
+    label.setToolTip(jura_info.zone_name())
+    return label
+
+
+def weather_widget(alignment):
+    button = QPushButton()
+    button.setFont(make_font(11))
+    button.setCursor(Qt.PointingHandCursor)
+    side = "right" if alignment == Qt.AlignRight else "left"
+    button.setStyleSheet(
+        f"QPushButton {{ color: {TEXT_MID}; background: transparent; border: none;"
+        f" text-align: {side}; }} QPushButton:hover {{ color: {GOLD_LIGHT}; }}")
+    return button
 
 
 # ---------------------------------------------------------------------------
@@ -1233,6 +1255,14 @@ class ConnectionScreen(QWidget):
         super().__init__(parent)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        info_row = QHBoxLayout()
+        info_row.setContentsMargins(28, 16, 28, 0)
+        self.clock_label = clock_widget(Qt.AlignLeft)
+        self.weather_btn = weather_widget(Qt.AlignRight)
+        info_row.addWidget(self.clock_label)
+        info_row.addStretch()
+        info_row.addWidget(self.weather_btn)
+        outer.addLayout(info_row)
         outer.addStretch(2)
 
         center = QVBoxLayout()
@@ -1974,11 +2004,11 @@ class DashboardScreen(QWidget):
         scroll_content = QWidget()
         scroll_content.setStyleSheet("background: transparent; border: none;")
         scroll_lay = QVBoxLayout(scroll_content)
-        scroll_lay.setContentsMargins(0, 10, 0, 10)
+        scroll_lay.setContentsMargins(0, 4, 0, 4)
 
         # one click: power on, wait until ready, ask for the cup
         self.morning_btn = QPushButton()
-        self.morning_btn.setFixedHeight(42)
+        self.morning_btn.setFixedHeight(38)
         self.morning_btn.setCursor(Qt.PointingHandCursor)
         self.morning_btn.setFont(make_font(11, QFont.DemiBold, spacing=1))
         self.morning_btn.setStyleSheet(f"""
@@ -1987,8 +2017,15 @@ class DashboardScreen(QWidget):
             QPushButton:hover {{ border-color: {GOLD}; color: {GOLD_LIGHT}; }}
         """)
         self.morning_btn.hide()
-        scroll_lay.addWidget(self.morning_btn, alignment=Qt.AlignCenter)
-        scroll_lay.addSpacing(8)
+        info_row = QHBoxLayout()
+        info_row.setContentsMargins(36, 0, 36, 0)
+        self.clock_label = clock_widget(Qt.AlignLeft)
+        self.weather_btn = weather_widget(Qt.AlignRight)
+        info_row.addWidget(self.clock_label, stretch=1)
+        info_row.addWidget(self.morning_btn)
+        info_row.addWidget(self.weather_btn, stretch=1)
+        scroll_lay.addLayout(info_row)
+        scroll_lay.addSpacing(4)
 
         self._cards_layout = QHBoxLayout()
         self._cards_layout.setSpacing(28)
@@ -2477,6 +2514,19 @@ class JuraApp(QMainWindow):
         self._lost_timer.setSingleShot(True)
         self._lost_timer.timeout.connect(self._on_lost_timeout)
 
+        # Clock, time-of-day coffee name and (opt-in) weather
+        self._net = jura_info.Net(self)
+        self._weather = None                    # (temperature, code) once fetched
+        self._weather_failed = False
+        for screen in (self._conn_screen, self._dashboard):
+            screen.weather_btn.clicked.connect(self._on_set_city)
+        self._clock_timer = QTimer(self)
+        self._clock_timer.timeout.connect(self._tick_clock)
+        self._clock_timer.start(5_000)
+        self._weather_timer = QTimer(self)
+        self._weather_timer.timeout.connect(self._fetch_weather)
+        self._weather_timer.start(30 * 60_000)
+
         # Optional SwitchBot power control
         self._power = BotPower(
             lambda host: WiFiV2Manager._udp_discover(
@@ -2501,6 +2551,9 @@ class JuraApp(QMainWindow):
         self._quitting = False
         self._setup_tray()
         self._refresh_power()
+        self._tick_clock()
+        self._show_weather()
+        self._fetch_weather()
 
         # Launch: setup screen if no hash, otherwise auto-connect
         if self._wifi._auth_hash:
@@ -2557,7 +2610,7 @@ class JuraApp(QMainWindow):
         self._tray_power.setVisible(False)
         menu.addAction(self._tray_power)
 
-        self._tray_morning = QAction(tr("Morning coffee"), self)
+        self._tray_morning = QAction(jura_info.coffee_name(datetime.datetime.now().hour), self)
         self._tray_morning.triggered.connect(self._on_morning)
         self._tray_morning.setVisible(False)
         menu.addAction(self._tray_morning)
@@ -2713,7 +2766,8 @@ class JuraApp(QMainWindow):
         for button in (self._conn_screen.power_btn, self._dashboard.power_btn):
             button.setVisible(configured)
             button.setEnabled(not power.busy)
-        label = tr("Waiting for the machine… (cancel)") if self._morning else tr("Morning coffee")
+        label = (tr("Waiting for the machine… (cancel)") if self._morning
+                 else jura_info.coffee_name(datetime.datetime.now().hour))
         for button in (self._conn_screen.morning_btn, self._dashboard.morning_btn):
             button.setText("☕  " + label)
             button.setVisible(configured)
@@ -2836,6 +2890,77 @@ class JuraApp(QMainWindow):
         self._conn_screen.start_animation(tr("Connecting"))
         QTimer.singleShot(3000, self._auto_connect)   # the dongle needs a moment
 
+    # -- clock and weather --
+
+    def _tick_clock(self):
+        text = jura_info.clock_text()
+        if text != self._conn_screen.clock_label.text():
+            self._conn_screen.clock_label.setText(text)
+            self._dashboard.clock_label.setText(text)
+            self._refresh_power()               # the coffee's name follows the hour
+
+    def _show_weather(self):
+        place = self._settings.get("weather_place")
+        if not place:
+            text = tr("Add weather…")
+        elif self._weather:
+            symbol, words = jura_info.describe(self._weather[1])
+            text = f"{symbol} {self._weather[0]}°C {words} · {place['name']}"
+        else:
+            text = (tr("Weather unavailable") if self._weather_failed else place["name"] + " …")
+        for screen in (self._conn_screen, self._dashboard):
+            screen.weather_btn.setText(text)
+            screen.weather_btn.setToolTip(
+                tr("Weather data: Open-Meteo.com. Click to change the city."))
+
+    def _fetch_weather(self):
+        place = self._settings.get("weather_place")
+        if not place:
+            return
+
+        def done(result, error):
+            if place != self._settings.get("weather_place"):
+                return
+            self._weather_failed = error is not None
+            self._weather = result              # never show a stale reading as current
+            self._show_weather()
+
+        self._net.run(lambda: jura_info.current_weather(place), done)
+
+    def _on_set_city(self, *_):
+        place = self._settings.get("weather_place") or {}
+        dialog = Dialog(tr("Weather"),
+                        tr("Type your city. Only this name and its coordinates are sent "
+                           "to Open-Meteo.com. Leave empty to turn weather off."), self)
+        field = QLineEdit(place.get("name", ""))
+        field.setPlaceholderText(tr("City"))
+        dialog.body.addWidget(field)
+        dialog.add_button(tr("Cancel"), 0)
+        dialog.add_button(tr("Save"), 1, primary=True)
+        if dialog.exec_() != 1:
+            return
+        name = field.text().strip()
+        if not name:
+            self._set_place(None)
+            return
+        language = "ro" if tr("Quit") != "Quit" else "en"
+
+        def done(found, error):
+            if found is None:
+                tell(self, tr("Weather"), tr("Could not reach the weather service.") if error
+                     else tr("City not found."))
+                return
+            self._set_place(found)
+
+        self._net.run(lambda: jura_info.find_city(name, language), done)
+
+    def _set_place(self, place):
+        self._settings.set("weather_place", place)
+        self._settings.save()
+        self._weather, self._weather_failed = None, False
+        self._show_weather()
+        self._fetch_weather()
+
     # -- morning coffee: power on -> wait until ready -> cup? -> brew --
 
     def _on_morning(self, *_):
@@ -2862,7 +2987,7 @@ class JuraApp(QMainWindow):
 
     def _on_morning_timeout(self):
         self._end_morning()
-        self._notify(tr("Morning coffee"), tr("The machine did not get ready in time."),
+        self._notify(jura_info.coffee_name(datetime.datetime.now().hour), tr("The machine did not get ready in time."),
                      QSystemTrayIcon.Warning)
 
     def _check_morning(self, alerts):
@@ -2880,7 +3005,7 @@ class JuraApp(QMainWindow):
         if blockers:
             if blockers != self._morning_blockers:
                 self._morning_blockers = blockers
-                self._notify(tr("Morning coffee"),
+                self._notify(jura_info.coffee_name(datetime.datetime.now().hour),
                              tr("Fix first: {}").format(", ".join(tr(b) for b in blockers)),
                              QSystemTrayIcon.Warning)
             return

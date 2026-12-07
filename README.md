@@ -51,6 +51,14 @@ machine's power button, it can, over Bluetooth:
 Without a Bot nothing changes. For a Bot on other devices see
 [SwitchBot Desktop](https://github.com/ovexro/switchbot-desktop).
 
+### Everyday extras
+- **Coffee button** (with a SwitchBot): powers the machine on, waits until it is
+  ready, asks you to place the cup and brews. Its name follows your local time.
+- **History**: drinks per day and an estimate until the next descaling/cleaning
+- **Clock and weather**: weather is off until you type a city; only that name and
+  its coordinates are sent to [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
+- **English and Romanian** (tray menu > Language)
+
 ## Screenshots
 
 <p align="center">
