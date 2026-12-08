@@ -50,7 +50,7 @@ DEVICE_NAME = "JURA-Desktop"
 BREW_COOLDOWN_SECONDS = 10
 STATUS_POLL_INTERVAL = 4
 FIRST_STATUS_POLLS = 6      # 1 s apart, right after connecting
-READY_GUESS_POLLS = 14      # silent this long (~35 s): assume it is ready
+UNKNOWN_STATE_POLLS = 14    # silent this long (~35 s): say the state is unknown
 TAP_STATES = {"0D": "Open the tap", "0C": "Close the tap"}   # hot water, by hand
 TAP_WAIT_MAX = 300          # seconds the user has to open the tap
 # Consecutive silent polls (no reply within the 2 s recv window) before the link
@@ -220,6 +220,7 @@ class WiFiV2Manager(QObject):
     machine_progress = pyqtSignal(str, int)   # (what, percent); ("", -1) = idle
     brew_started     = pyqtSignal()
     brew_progress    = pyqtSignal(int, int)   # (percent 0-100, stage code)
+    brew_volume      = pyqtSignal(int)        # ml poured, as the machine counts
     brew_step        = pyqtSignal(str)        # the machine waits for the user
     brew_error       = pyqtSignal(str)
     error            = pyqtSignal(str)
@@ -827,10 +828,12 @@ class WiFiV2Manager(QObject):
                         polls_without_tf += 1
                         if polls_without_tf >= FIRST_STATUS_POLLS:
                             alerts = self._parse_status_v2(tg[4:])
-                            if polls_without_tf < READY_GUESS_POLLS:
-                                # it may be about to rinse: do not claim ready
-                                alerts = [a for a in alerts if a[0] != 13]
-                                alerts.append((-5, "Please wait", "info"))
+                            # It may be about to rinse, so orders wait. A
+                            # machine that stays silent is not called ready:
+                            # orders go through and it answers for itself.
+                            alerts.append((-5, "Please wait", "info")
+                                          if polls_without_tf < UNKNOWN_STATE_POLLS
+                                          else (-8, "State unknown", "info"))
                         else:
                             fail_count = 0
                             self._stop_event.wait(1)
@@ -940,12 +943,12 @@ class WiFiV2Manager(QObject):
         the next service (0 = just serviced, 100 = due, 255 = not
         applicable), the same values the Statistics screen shows. The
         machine-state byte is not part of this message, so no state is
-        guessed from it; the fallback only reports "Coffee ready" plus any
+        guessed from it, "Coffee ready" included; the fallback only reports a
         service that has actually come due.
         """
         # (alert bit in jura_protocol.ALERTS, label) per payload byte
         services = [(34, "Cleaning"), (32, "Filter"), (33, "Descaling")]
-        alerts = [(13, "Coffee ready", "success")]
+        alerts = []
         try:
             if len(hex_data) >= 8:
                 status_bytes = bytes.fromhex(hex_data)
@@ -1225,6 +1228,9 @@ class WiFiV2Manager(QObject):
                     stage = int(hex_data[0:2], 16)
                     self._waiting_for_tap = False
                     logger.debug("V2 brew: %d%% stage=%02X", pct, stage)
+                    poured = int(hex_data[8:10], 16)    # byte 4, 5 ml units
+                    if poured != 0xFF:
+                        self.brew_volume.emit(poured * 5)
                     if pct >= 100 and stage != HOT_WATER_STAGE:
                         # the volume is reached but coffee is still dripping:
                         # wait for the machine's own "3E" (enjoy)

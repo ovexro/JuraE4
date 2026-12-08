@@ -25,13 +25,11 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 - **Mid-brew machine errors**: if `@TF` is pushed during a brew (not seen in the one logged brew) abort early instead of waiting for the 120 s timeout — needs a hardware test with a deliberately blocked machine.
 
 ## Real signals audit (2026-12-08) — replace guesses with what the machine says
-1. Brew blockers: add bits 3 (empty tray), 8, 30, 40 ("block" in EF1031 1.3.xml); name the alerts missing from ALERTS.
-2. Remove invented states: time-based pour when no progress arrives; "Coffee ready" guessed after ~35 s of silence.
-3. Show the poured ml the machine sends (full `@TV` byte 4, units of 5 ml).
 4. Finishing: try listening without polling after a drink (`@TV:3E` repeats, then `@TS`) instead of the 15 s timer. Needs a hardware test.
 5. Mid-brew and program states (`PROGRESS_STATE_INTAKE`): show them instead of waiting for the 120 s timeout.
 6. Read-only settings: auto-off `@TM:13`, water hardness `@TM:02` (never sent yet).
-7. Not audited yet: SwitchBot on/off detection, history/service estimates, notifications, weather, installers.
+7. Name the remaining alerts missing from ALERTS (they would show as "Alert #N").
+8. Not audited yet: SwitchBot on/off detection, history/service estimates, notifications, weather, installers.
 
 ## Known follow-ups
 

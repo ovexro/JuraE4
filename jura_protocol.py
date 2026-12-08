@@ -113,12 +113,14 @@ ALERTS = {
     18: ("Coffee rinsing", "info"),
     25: ("Press rinse", "warning"),
     26: ("Goodbye", "info"),
+    30: ("Machine error", "error"),
     31: ("Enjoy your coffee", "success"),
     32: ("Filter alert", "warning"),
     33: ("Descaling alert", "warning"),
     34: ("Cleaning alert", "warning"),
     36: ("Energy save", "info"),
     39: ("Keys locked", "info"),
+    40: ("Close the tap", "warning"),
     # Seen over WiFi after every switch-off in four months of logs, never while
     # on: the machine is off but the dongle is still powered and answering.
     47: ("Standby", "info"),

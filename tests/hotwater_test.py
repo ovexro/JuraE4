@@ -32,13 +32,21 @@ with mock.patch.object(J.JuraApp, "_auto_connect"):
     with mock.patch.object(w, "_notify") as note, mock.patch.object(w, "_window_in_use", return_value=False):
         w._on_brew_step("Open the tap")
         card = next(c for c in w._dashboard._cards if c._product.code == 0x0D)
-        check("card asks to open the tap", card._brew_anim._instruction == "Open the tap"
-              and not card._brew_anim._waiting_timeout.isActive())
+        check("card asks to open the tap", card._brew_anim._instruction == "Open the tap")
         check("notified when the window is not in front", note.call_args[0][1] == "Open the tap")
         w._on_brew_progress(50, 0x41)
         check("pouring replaces the instruction", card._brew_anim._instruction == "")
         w._on_brew_progress(100, 0x41)
         check("ready: says to close the tap", note.call_args[0][1] == "Close the tap", note.call_args[0])
+    volume = []
+    w._wifi.brew_volume.connect(volume.append)
+    w._wifi._process_brew_push("@TV:410DFFFF060CFFFFFFFF11FFFFFF32FF")
+    check("the millilitres are the machine's own count",
+          volume == [30] and card._brew_anim._poured_ml == 30, volume)
+    w._end_finishing()
+    for bit in (3, 8, 30, 40):
+        w._on_status([(bit, "x", "warning")])
+        check("alert %d blocks a coffee" % bit, w._brew_blockers(0x02) == ["x"])
     w._on_status([(-5, "Please wait", "info")])
     check("state unknown: no 'Coffee ready', orders wait",
           w._brew_blockers(0x02) == ["wait until it finishes"])

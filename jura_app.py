@@ -444,10 +444,9 @@ class BrewingAnimationWidget(QWidget):
         self._target_progress = 0.0  # live target from machine
         self._frame = 0
         self._active = False
-        self._elapsed = 0
-        self._duration_ms = volume_ml * 250
+        self._poured_ml = 0     # as counted by the machine
         self._live_mode = False  # True when driven by real machine data
-        self._waiting = True  # True until first live data or fallback timeout
+        self._waiting = True  # True until the first live data
         self._stage = 0        # stage code the machine reports with its progress
         self._grinds = True    # False for hot water
         self._pour_start = None
@@ -458,10 +457,6 @@ class BrewingAnimationWidget(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._tick)
-        # Fallback: exit waiting mode after 15s if no live data arrives
-        self._waiting_timeout = QTimer(self)
-        self._waiting_timeout.setSingleShot(True)
-        self._waiting_timeout.timeout.connect(self._exit_waiting)
 
     def _draw_working(self, painter, rect, word):
         """The word with one, two, three dots; the word itself stays put."""
@@ -471,20 +466,13 @@ class BrewingAnimationWidget(QWidget):
                          Qt.AlignLeft | Qt.AlignVCenter,
                          word + " " + "." * (self._frame // 14 % 3 + 1))
 
-    def _exit_waiting(self):
-        """Fallback: start non-live time-based animation if no live data arrived."""
-        if self._active and self._waiting:
-            self._waiting = False
-            self._elapsed = 0  # Reset so non-live animation starts from 0%
-
     def start(self, volume_ml=None):
         if volume_ml is not None:
             self._volume_ml = volume_ml
-            self._duration_ms = max(volume_ml * 250, 3000)
         self._progress = 0.0
         self._target_progress = 0.0
         self._frame = 0
-        self._elapsed = 0
+        self._poured_ml = 0
         self._active = True
         self._live_mode = False
         self._waiting = True
@@ -494,7 +482,6 @@ class BrewingAnimationWidget(QWidget):
         self._show_enjoy = False
         self._init_steam()
         self._timer.start()
-        self._waiting_timeout.start(15000)
         self.update()
 
     GRINDING = 0x39
@@ -502,7 +489,6 @@ class BrewingAnimationWidget(QWidget):
 
     def set_instruction(self, text):
         self._instruction = text
-        self._waiting_timeout.stop()    # no made-up pouring while it waits
         self.update()
 
     def set_live_progress(self, percent: int, stage: int = 0):
@@ -510,7 +496,6 @@ class BrewingAnimationWidget(QWidget):
         self._live_mode = True
         self._waiting = False
         self._instruction = ""
-        self._waiting_timeout.stop()
         target = min(percent, 100) / 100.0
         if target > self._target_progress:
             self._last_rise = time.monotonic()
@@ -522,17 +507,19 @@ class BrewingAnimationWidget(QWidget):
             self._show_enjoy = True
             QTimer.singleShot(2500, self.stop)
 
+    def set_poured(self, ml):
+        self._poured_ml = ml
+        self.update()
+
     def stop(self):
         if not self._active:
             return
         self._active = False
         self._timer.stop()
-        self._waiting_timeout.stop()
         self.finished.emit()
 
     def _tick(self):
         self._frame += 1
-        self._elapsed += 33
         if self._live_mode:
             # Smoothly interpolate toward real target
             target = self._target_progress
@@ -550,15 +537,8 @@ class BrewingAnimationWidget(QWidget):
                 rate = min(max(rate, 0.02), 0.12)
                 self._progress = min(self._progress + rate * 0.033,
                                      max(self._progress, min(target + 0.09, 0.99)))
-        elif not self._waiting:
-            # Non-live fallback (only after waiting timeout expires)
-            self._progress = min(1.0, self._elapsed / self._duration_ms)
-        # else: waiting mode — progress stays at 0 until live data arrives
         self._update_steam()
         self.update()
-        if not self._live_mode and not self._waiting and self._progress >= 1.0 and not self._show_enjoy:
-            self._show_enjoy = True
-            QTimer.singleShot(2500, self.stop)
 
     # -- Steam particle system --
 
@@ -760,11 +740,10 @@ class BrewingAnimationWidget(QWidget):
             self._draw_working(p, QRectF(0, text_base + 6, w, 24),
                                tr("Grinding") if grinding else tr("Preparing"))
         else:
-            dispensed = int(self._volume_ml * self._progress)
             p.setPen(QColor(GOLD_LIGHT))
             p.setFont(make_font(11, QFont.DemiBold))
             p.drawText(QRectF(0, text_base + 6, w, 24), Qt.AlignCenter,
-                       f"{dispensed} / {self._volume_ml} ml")
+                       f"{self._poured_ml} / {self._volume_ml} ml")
             if self._live_mode:
                 p.setPen(QColor(AMBER))
                 p.setFont(make_font(9))
@@ -2406,6 +2385,10 @@ class DashboardScreen(QWidget):
             card = self._cards[self._brewing_card_idx]
             card._brew_anim.set_live_progress(percent, temperature)
 
+    def on_brew_volume(self, ml):
+        if self._brewing_card_idx is not None:
+            self._cards[self._brewing_card_idx]._brew_anim.set_poured(ml)
+
     def on_brew_step(self, text):
         if self._brewing_card_idx is not None:
             self._cards[self._brewing_card_idx]._brew_anim.set_instruction(text)
@@ -2749,6 +2732,7 @@ class JuraApp(QMainWindow):
         self._wifi.machine_progress.connect(self._dashboard.set_machine_progress)
         self._wifi.brew_started.connect(self._on_brew_started)
         self._wifi.brew_progress.connect(self._on_brew_progress)
+        self._wifi.brew_volume.connect(self._dashboard.on_brew_volume)
         self._wifi.brew_step.connect(self._on_brew_step)
         self._wifi.brew_error.connect(self._on_brew_error)
         self._wifi.error.connect(self._on_error)
@@ -3607,8 +3591,8 @@ class JuraApp(QMainWindow):
     # against the latest status poll BEFORE sending @TP so the user gets the
     # reason at once instead of a silent no-op / 120 s timeout. Hot water needs
     # no beans or grounds container, so those bits don't block it.
-    _BREW_BLOCKERS_COFFEE = frozenset({0, 1, 2, 4, 5, 6, 10})
-    _BREW_BLOCKERS_WATER = frozenset({0, 1, 5, 6})
+    _BREW_BLOCKERS_COFFEE = frozenset({0, 1, 2, 3, 4, 5, 6, 8, 10, 30, 40})
+    _BREW_BLOCKERS_WATER = frozenset({0, 1, 3, 5, 6, 8, 30, 40})
 
     def _brew_blockers(self, code):
         """Names of active alerts that would prevent brewing `code`."""

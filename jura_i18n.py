@@ -111,7 +111,7 @@ RO = {
     "Outlet missing": "Lipsește duza", "Rear cover missing": "Lipsește capacul din spate",
     "Milk alert": "Alertă lapte", "Fill system": "Umple sistemul", "System filling": "Se umple sistemul",
     "No beans": "Fără boabe", "Welcome": "Bun venit", "Heating up": "Se încălzește", "Coffee ready": "Gata de cafea",
-    "Please wait": "Așteaptă", "Coffee rinsing": "Clătire", "Press rinse": "Apasă pentru clătire",
+    "Please wait": "Așteaptă", "State unknown": "Stare necunoscută", "Machine error": "Eroare la aparat", "Coffee rinsing": "Clătire", "Press rinse": "Apasă pentru clătire",
     "Goodbye": "La revedere", "Enjoy your coffee": "Poftă bună", "Filter alert": "Alertă filtru",
     "Descaling alert": "Necesită decalcifiere", "Cleaning alert": "Necesită curățare",
     "Energy save": "Economisire energie", "Keys locked": "Taste blocate", "Standby": "Standby",
