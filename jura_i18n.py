@@ -157,6 +157,7 @@ RO = {
     # connection layer / brew errors
     "A brew is already in progress": "Deja se prepară ceva",
     "Cannot read statistics while brewing": "Nu pot citi statisticile în timpul preparării",
+    "Cannot read statistics while finishing": "Statisticile nu pot fi citite până nu se finalizează",
     "Not connected to the machine": "Nu sunt conectat la aparat", "Not connected.": "Neconectat.",
     "Machine did not acknowledge brew command": "Aparatul nu a confirmat comanda",
     "Failed to send brew command": "Nu am putut trimite comanda",

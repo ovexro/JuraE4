@@ -126,7 +126,7 @@ Single source of truth for what's implemented and what's not. Check items as the
 - [x] "Enjoy your coffee!" waits for the machine's own end signal (7 s at most after 100 %)
 - [x] Nothing invented: no timed pour without progress data, no assumed "Coffee ready" (a silent machine reads "State unknown"); millilitres as counted by the machine
 - [x] Orders refused for every blocking state, a full drip tray included
-- [x] Finishing: the BREW buttons fill with gold until the next drink can be ordered (15 s at most)
+- [x] Finishing: the BREW buttons fill with gold until the machine says it is done (it ends the session; 20 s at most)
 - [x] Rinse progress bar from the machine's own counter
 - [x] Never shows "Coffee ready" while rinsing, pouring or reconnecting
 - [x] A drink confirmed during a short reconnect is sent once afterwards

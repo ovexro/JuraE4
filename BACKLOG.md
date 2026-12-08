@@ -25,7 +25,7 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 - **Mid-brew machine errors**: if `@TF` is pushed during a brew (not seen in the one logged brew) abort early instead of waiting for the 120 s timeout — needs a hardware test with a deliberately blocked machine.
 
 ## Real signals audit (2026-12-08) — replace guesses with what the machine says
-4. Finishing: try listening without polling after a drink (`@TV:3E` repeats, then `@TS`) instead of the 15 s timer. Needs a hardware test.
+4. Finishing: the app now only listens after a coffee and ends on `@TS` (20 s limit). Measured once with a probe; the app itself not yet seen on hardware.
 5. Mid-brew and program states (`PROGRESS_STATE_INTAKE`): show them instead of waiting for the 120 s timeout.
 6. Read-only settings: auto-off `@TM:13`, water hardness `@TM:02` (never sent yet).
 7. Name the remaining alerts missing from ALERTS (they would show as "Alert #N").
@@ -34,7 +34,7 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 ## Known follow-ups
 
 - The machine does not always send the end-of-drink `@TV:3E`; "Enjoy" then comes 7 s after 100%. It did arrive for both coffees made since the app waits for it (2026-12-08).
-- Hot water never sends `@TV:3E`, so its "Finishing" fill runs the full 15 s.
+- Hot water never sends `@TV:3E`, so the app does not go silent after it; "Finishing" ends on its own session drop or after 20 s.
 
 
 Small tech debt, edge cases, or minor bugs noticed in passing. Not blocking anything.

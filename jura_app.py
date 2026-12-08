@@ -3667,10 +3667,12 @@ class JuraApp(QMainWindow):
         self._show_brew_stage("Preparing")
         self._brew_safety_timer.start(120_000)
 
-    # After 100 % the machine is busy for another ~15 s; an order sent then
-    # is lost, so the buttons wait. Ends with its own report (or its session
-    # drop), at the latest after FINISH_MAX_MS.
-    FINISH_MAX_MS = 15_000
+    # After 100 % the machine is busy for another ~10 s; an order sent then
+    # is lost, so the buttons wait. Ends with the machine's session drop (or
+    # its own report), at the latest after FINISH_MAX_MS. The fill only
+    # paces the wait (~11 s measured) and stays full if the end is late.
+    FINISH_MAX_MS = 20_000
+    FINISH_FILL_MS = 11_000
     _finishing = False
     _finishing_seen = False
     _finish_round = 0
@@ -3689,7 +3691,7 @@ class JuraApp(QMainWindow):
         this = self._finish_round
         QTimer.singleShot(self.FINISH_MAX_MS,
                           lambda: this == self._finish_round and self._end_finishing())
-        self._dashboard.set_finishing(True, self.FINISH_MAX_MS)
+        self._dashboard.set_finishing(True, self.FINISH_FILL_MS)
 
     def _end_finishing(self):
         if self._finishing:
@@ -3758,6 +3760,8 @@ class JuraApp(QMainWindow):
         screen on "Loading statistics..." forever."""
         if self._wifi.is_brewing:
             return tr("Cannot read statistics while brewing")
+        if self._finishing:
+            return tr("Cannot read statistics while finishing")
         if not self._wifi.is_connected:
             return tr("Not connected to the machine")
         return None

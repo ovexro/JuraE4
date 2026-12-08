@@ -59,6 +59,7 @@ TAP_WAIT_MAX = 300          # seconds the user has to open the tap
 STATUS_MAX_FAILURES = 3
 ENJOY_WAIT = 7.0            # s after 100 % to wait for "@TV:3E"
 HOT_WATER_STAGE = 0x41      # full @TV byte 0 while hot water flows
+SETTLE_MAX = 20.0           # s of silence after a coffee, if no "@TS" comes
 
 # E4 product code → @TP parameter template (16 bytes as hex)
 # Byte layout: [product, 0, strength, volume_units, 0, 0, temp, 0, 01, 0...0, grinder_flag]
@@ -492,6 +493,8 @@ class WiFiV2Manager(QObject):
                    expect: Optional[str] = None) -> List[str]:
         """Thread-safe send command and receive responses (see `_recv_all`
         for `expect`)."""
+        while self._settling() and not self._stop_event.is_set():
+            time.sleep(0.1)
         with self._sock_lock:
             if self._send(cmd):
                 return self._recv_all(timeout=timeout, expect=expect)
@@ -591,6 +594,7 @@ class WiFiV2Manager(QObject):
             self._sock = sock
             self._recv_buf = b""
             self._held = []
+            self._settle_until = 0.0
 
             with self._sock_lock:
                 # Authenticate
@@ -740,8 +744,15 @@ class WiFiV2Manager(QObject):
     _tf_at_drop = None
     _waiting_for_tap = False
     _full_at = None             # when a coffee's volume reached 100 %
+    _settle_until = 0.0         # see _settling()
     _filter_absent = None       # what the last @tg:C0 said; None = none yet
     _last_brew_end = 0.0
+
+    def _settling(self):
+        """After a coffee the machine repeats "enjoy" and then ends the
+        session ("@TS", ~10 s) -- its own word that it is done. Asking it
+        anything meanwhile delays that, so until then we only listen."""
+        return time.monotonic() < self._settle_until
 
     def _poll_wait(self, now, finishing):
         """Ask every second while a drink is being wrapped up, so the end
@@ -775,7 +786,18 @@ class WiFiV2Manager(QObject):
                 continue
 
             try:
-                resps = self._send_recv("@TG:C0", expect="@tg:C0")
+                goodbye = False
+                if self._settling():
+                    with self._sock_lock:
+                        heard = self._recv_all(timeout=0.5)
+                    self._hold([r for r in heard if not r.startswith("@TV:3E")])
+                    with self._lock:
+                        goodbye = "@TS" in self._held
+                    if not goodbye:
+                        continue
+                    # done for real: no cooldown or quick polls needed
+                    self._settle_until = self._last_brew_end = 0.0
+                resps = [] if goodbye else self._send_recv("@TG:C0", expect="@tg:C0")
                 with self._lock:
                     held, self._held = list(self._held), []
                 resps = held + resps
@@ -1173,6 +1195,7 @@ class WiFiV2Manager(QObject):
                 if (not completed and self._full_at is not None and self._brewing
                         and not self._stop_event.is_set()):
                     # poured in full, but no "enjoy" signal followed
+                    self._settle_until = time.monotonic() + SETTLE_MAX
                     self.brew_progress.emit(100, 0)
                     completed = True
 
@@ -1218,6 +1241,8 @@ class WiFiV2Manager(QObject):
                 if state not in ("3E", "0C"):
                     return False
                 logger.info("V2 brew: complete (short @TV)")
+                if state == "3E":
+                    self._settle_until = time.monotonic() + SETTLE_MAX
                 self.brew_progress.emit(100, 0)
                 return True
             if len(hex_data) >= 30:

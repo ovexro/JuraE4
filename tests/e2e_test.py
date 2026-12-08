@@ -28,12 +28,14 @@ class Machine:
     handshake = []      # sent along while the session is being opened
     brews = 0
     conn = None
+    asked = []          # every command received
 
     def say(self, c, *messages):
         for m in messages:
             c.sendall(W.encrypt(m))
 
     def answer(self, c, cmd):
+        self.asked.append(cmd.split(":")[0] + ":" + cmd.split(":")[1] if cmd[:3] != "@HP" else "@HP")
         try:
             if cmd.startswith("@HP"):
                 self.say(c, "@hp4")
@@ -66,6 +68,7 @@ class Machine:
             threading.Thread(target=self.handle, args=(c,), daemon=True).start()
 
     def handle(self, c):
+        self.conn = c
         buf = b""
         while True:
             try:
@@ -139,9 +142,15 @@ check("Preparing, Grinding, Preparing, Pouring, Finishing",
 check("no 'ready' while it pours", not any("Coffee ready" in h for h in history))
 check("buttons locked while finishing", not enabled())
 
-# 4. the machine finishes: goodbye + "fill water"
-machine.queue = [["@TV:3E02"], ["@TV:3E02"], ["@TS", NO_WATER]]
+# 4. the app only listens; the machine finishes: goodbye + "fill water"
+before = len(machine.asked)
+QTest.qWait(1500)
+machine.say(machine.conn, "@TV:3E02", "@TV:3E02")
+QTest.qWait(1000)
+check("nothing is asked while it finishes", machine.asked[before:] == [], machine.asked[before:])
+check("still finishing", not enabled())
 machine.status = NO_WATER
+machine.say(machine.conn, "@TS", NO_WATER)
 check("buttons free as soon as it ends", until(enabled, 8))
 check("'Fill water' shown after reconnecting", until(lambda: "Fill water" in bar() and w._wifi.is_connected), bar())
 with mock.patch.object(w._wifi, "brew") as brew:
