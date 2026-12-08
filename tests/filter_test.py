@@ -28,6 +28,10 @@ def sc():
     m.connect_machine("127.0.0.1", W.DONGLE_PORT); ok.wait(5); t=time.monotonic()
     while not got and time.monotonic()-t<6: time.sleep(0.05)
     print(("PASS" if got and 32 not in got[0] and 13 in got[0] else "FAIL"),"filter N/A (0xFF): bit 32 hidden, others kept:",got[:1])
+    u=W.WiFiV2Manager(); alone=["@TF:00040000890000"]
+    first=u._no_filter(alone); u._no_filter(["@tg:C000FF00"]); kept=u._no_filter(alone)
+    u._no_filter(["@tg:C0002000"]); real=u._no_filter(alone)
+    print(("PASS" if first and kept and not real else "FAIL"),"a poll without @tg:C0 uses the last answer:",first,kept,real)
     got.clear(); tg["v"]="@tg:C0002000"; time.sleep(4.8)
     print(("PASS" if got and 32 in got[-1] else "FAIL"),"filter present (0x20): bit 32 kept:",got[-1:] )
     print("unit:",W.WiFiV2Manager._filter_not_applicable(["@TF:00","@tg:C000FF00"]),W.WiFiV2Manager._filter_not_applicable(["@tg:C0"]),W.WiFiV2Manager._filter_not_applicable([]))

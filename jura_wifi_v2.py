@@ -739,6 +739,7 @@ class WiFiV2Manager(QObject):
     _tf_at_drop = None
     _waiting_for_tap = False
     _full_at = None             # when a coffee's volume reached 100 %
+    _filter_absent = None       # what the last @tg:C0 said; None = none yet
     _last_brew_end = 0.0
 
     def _poll_wait(self, now, finishing):
@@ -794,7 +795,7 @@ class WiFiV2Manager(QObject):
                     last = self._tf_at_drop
                     if last and any(a[0] == 47 for a in last[0]):
                         said = last[0]
-                        if self._filter_not_applicable(resps):
+                        if self._no_filter(resps):
                             said = [a for a in said if a[0] != 32]
                         self.status_update.emit(said)
                     self._do_disconnect()
@@ -857,7 +858,7 @@ class WiFiV2Manager(QObject):
                     if tap and alerts is not None:
                         alerts = [a for a in alerts if a[0] != 13] + [(-7, tap, "info")]
                     if alerts is not None:
-                        if self._filter_not_applicable(resps):
+                        if self._no_filter(resps):
                             # Bit 32 ("Filter alert") was set in every one of
                             # ~650 logged @TF polls while @tg:C0 reported the
                             # filter as N/A (0xFF) -- a permanent false
@@ -888,6 +889,14 @@ class WiFiV2Manager(QObject):
                 fail_count += 1
 
             self._stop_event.wait(self._poll_wait(time.monotonic(), finishing))
+
+    def _no_filter(self, resps: List[str]) -> bool:
+        """Whether to drop the filter warning. Not every poll gets its @tg:C0
+        in time, so remember the last one; until the machine has said that it
+        has a filter, do not claim that one needs changing."""
+        if any(r.startswith("@tg:C0") for r in resps):
+            self._filter_absent = self._filter_not_applicable(resps)
+        return self._filter_absent is not False
 
     @staticmethod
     def _filter_not_applicable(resps: List[str]) -> bool:
