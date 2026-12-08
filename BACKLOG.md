@@ -26,8 +26,8 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 
 ## Known follow-ups
 
-- The machine does not always send the end-of-drink `@TV:3E` (missing on 1 of 4 drinks, 2026-12-07); "Finishing" and the locked buttons then last the full 30 s fallback.
-- Hot water never sends `@TV:3E` (it ends with 100% then `@TV:0C0D`, close the tap), so it too waits out the 30 s "Finishing".
+- The machine does not always send the end-of-drink `@TV:3E`; "Enjoy" then comes 7 s after 100%. It did arrive for both coffees made since the app waits for it (2026-12-08).
+- Hot water never sends `@TV:3E`, so its "Finishing" fill runs the full 15 s.
 
 
 Small tech debt, edge cases, or minor bugs noticed in passing. Not blocking anything.
