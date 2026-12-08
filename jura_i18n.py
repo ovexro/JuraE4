@@ -43,7 +43,7 @@ RO = {
     "Espresso": "Espresso", "Coffee": "Cafea", "Hot Water": "Apă caldă",
     "STRENGTH": "TĂRIE", "VOLUME": "VOLUM", "TEMPERATURE": "TEMPERATURĂ",
     "Low": "Mică", "Normal": "Medie", "High": "Mare",
-    "BREW": "PREPARĂ", "Cancel": "Anulează",
+    "BREW": "PREPARĂ", "FINISHING\u2026": "SE FINALIZEAZĂ\u2026", "Cancel": "Anulează",
     "Brew {}?": "Prepar {}?", "Strength: {}/3": "Tărie: {}/3",
     "Preparing…": "Se pregătește…", "Heating up…": "Se încălzește…",
     "Enjoy your coffee!": "Poftă bună!",

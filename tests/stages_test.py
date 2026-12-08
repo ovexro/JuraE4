@@ -31,7 +31,7 @@ QTest.qWait(100)
 def footer():
     return [getattr(p, "_text", None) or p.findChild(J.QLabel).text()
             for p in d.findChildren(J.AlertPill) if not p.isHidden()]
-check("footer says Grinding, not Coffee ready", footer() == ["Grinding"], footer())
+check("footer repeats neither the stage nor Coffee ready", footer() == [], footer())
 check("grinding stage, nothing poured", anim._stage == anim.GRINDING and anim._progress == 0)
 w._on_brew_progress(0, 0x3C)
 QTest.qWait(300)
@@ -40,7 +40,7 @@ w._on_brew_progress(10, 0x3C)
 QTest.qWait(1000)
 w._on_brew_progress(20, 0x3C)
 QTest.qWait(1500)
-check("footer says Pouring", footer() == ["Pouring"], footer())
+check("footer does not repeat Pouring", footer() == [], footer())
 check("keeps pouring between reports", anim._progress > 0.22, anim._progress)
 QTest.qWait(2500)
 check("but never more than one step ahead", anim._progress <= 0.2901, anim._progress)
@@ -49,6 +49,7 @@ with mock.patch.object(w, "_window_in_use", return_value=True):
     w._on_brew_progress(100, 0x3C)
 QTest.qWait(3500)
 check("after 100 %: buttons wait", enabled() == [False] * 3 and w._finishing, enabled())
+check("and fill while they wait", all(c._brew_btn.filling for c in d._cards))
 with mock.patch.object(w._wifi, "brew") as brew:
     w._on_brew(*ORDER)
     check("an order now is refused, not lost", not brew.called)
@@ -58,6 +59,7 @@ w._on_status(CLEARING); w._on_status(CLEARING)
 check("machine still clearing up", w._finishing and enabled() == [False] * 3)
 w._on_status(READY)
 check("done when the machine says so", not w._finishing and enabled() == [True] * 3, enabled())
+check("the fill is gone", not any(c._brew_btn.filling for c in d._cards))
 
 w._start_finishing()
 w._wifi._connected = False

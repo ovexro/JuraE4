@@ -57,6 +57,8 @@ TAP_WAIT_MAX = 300          # seconds the user has to open the tap
 # is declared dead: ~3 x (2 s + 4 s) = ~18 s. A closed/reset socket doesn't
 # wait for this -- it is treated as dead on the first failed poll.
 STATUS_MAX_FAILURES = 3
+ENJOY_WAIT = 7.0            # s after 100 % to wait for "@TV:3E"
+HOT_WATER_STAGE = 0x41      # full @TV byte 0 while hot water flows
 
 # E4 product code → @TP parameter template (16 bytes as hex)
 # Byte layout: [product, 0, strength, volume_units, 0, 0, temp, 0, 01, 0...0, grinder_flag]
@@ -736,6 +738,7 @@ class WiFiV2Manager(QObject):
     # state the machine reported as the dongle dropped the session: (alerts, when)
     _tf_at_drop = None
     _waiting_for_tap = False
+    _full_at = None             # when a coffee's volume reached 100 %
     _last_brew_end = 0.0
 
     def _poll_wait(self, now, finishing):
@@ -1116,6 +1119,7 @@ class WiFiV2Manager(QObject):
 
                 completed = False
                 session_ended = False
+                self._full_at = None
                 for r in resps:
                     if r == "@TS":
                         session_ended = True
@@ -1131,7 +1135,18 @@ class WiFiV2Manager(QObject):
                        and time.monotonic() < deadline):
                     if self._stop_event.is_set():
                         break
-                    resps = self._recv_all(timeout=2)
+                    wait = 2.0
+                    if self._full_at is not None:
+                        wait = self._full_at + ENJOY_WAIT - time.monotonic()
+                        if wait <= 0:
+                            break
+                        wait = min(wait, 2.0)
+                    try:
+                        resps = self._recv_all(timeout=wait)
+                    except OSError:
+                        if self._full_at is None:
+                            raise
+                        break   # drink is poured; the status poll reconnects
                     if any(r.startswith("@TV:0D") and len(r) == 8 for r in resps):
                         # give the user time to reach the machine
                         deadline = min(time.monotonic() + 120, started + TAP_WAIT_MAX)
@@ -1142,6 +1157,12 @@ class WiFiV2Manager(QObject):
                         if self._process_brew_push(r):
                             completed = True
                             break
+
+                if (not completed and self._full_at is not None and self._brewing
+                        and not self._stop_event.is_set()):
+                    # poured in full, but no "enjoy" signal followed
+                    self.brew_progress.emit(100, 0)
+                    completed = True
 
                 if (not completed and not session_ended and self._brewing
                         and not self._stop_event.is_set()):
@@ -1195,6 +1216,13 @@ class WiFiV2Manager(QObject):
                     stage = int(hex_data[0:2], 16)
                     self._waiting_for_tap = False
                     logger.debug("V2 brew: %d%% stage=%02X", pct, stage)
+                    if pct >= 100 and stage != HOT_WATER_STAGE:
+                        # the volume is reached but coffee is still dripping:
+                        # wait for the machine's own "3E" (enjoy)
+                        if self._full_at is None:
+                            self._full_at = time.monotonic()
+                        self.brew_progress.emit(99, stage)
+                        return False
                     self.brew_progress.emit(min(pct, 100), stage)
                     return pct >= 100
                 except ValueError:

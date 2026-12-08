@@ -122,7 +122,9 @@ Single source of truth for what's implemented and what's not. Check items as the
 - Multiple machine support (only one E4 — build if needed)
 
 ## Live machine state (v1.1.2)
-- [x] Brew stages (grinding, preparing, pouring, finishing) on the card and in the status bar
+- [x] Brew stages (grinding, preparing, pouring) on the card; the status bar does not repeat them, nor what the rinse bar shows
+- [x] "Enjoy your coffee!" waits for the machine's own end signal (7 s at most after 100 %)
+- [x] Finishing: the BREW buttons fill with gold until the next drink can be ordered (15 s at most)
 - [x] Rinse progress bar from the machine's own counter
 - [x] Never shows "Coffee ready" while rinsing, pouring or reconnecting
 - [x] A drink confirmed during a short reconnect is sent once afterwards

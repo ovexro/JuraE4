@@ -776,6 +776,51 @@ class BrewingAnimationWidget(QWidget):
 # Product Card
 # ---------------------------------------------------------------------------
 
+class BrewButton(QPushButton):
+    """BREW button. While the machine wraps up a drink it fills with gold, so
+    one glance tells how long until the next one."""
+
+    _since = None
+    _length = 1.0
+
+    def __init__(self, text):
+        super().__init__(text)
+        self._fill_timer = QTimer(self)
+        self._fill_timer.setInterval(50)
+        self._fill_timer.timeout.connect(self.update)
+
+    def start_fill(self, ms):
+        self._since, self._length = time.monotonic(), ms / 1000.0
+        self._fill_timer.start()
+        self.update()
+
+    def stop_fill(self):
+        self._since = None
+        self._fill_timer.stop()
+        self.update()
+
+    @property
+    def filling(self):
+        return self._since is not None
+
+    def paintEvent(self, event):
+        if self._since is None:
+            super().paintEvent(event)
+            return
+        done = min(1.0, (time.monotonic() - self._since) / self._length)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        shape = QPainterPath()
+        shape.addRoundedRect(QRectF(self.rect()), 12, 12)
+        p.setClipPath(shape)
+        p.fillRect(self.rect(), QColor(BORDER))
+        p.fillRect(QRectF(0, 0, self.width() * done, self.height()), QColor(GOLD_DARK))
+        p.setPen(QColor(TEXT))
+        p.setFont(make_font(10, QFont.Bold, spacing=1))
+        p.drawText(self.rect(), Qt.AlignCenter, tr("FINISHING\u2026"))
+        p.end()
+
+
 class ProductCard(QFrame):
     brew_requested = pyqtSignal(int, int, int, int, int)  # code, strength, vol_ml, step, temp
     brew_anim_finished = pyqtSignal()  # emitted when this card's brew animation completes
@@ -913,7 +958,7 @@ class ProductCard(QFrame):
         layout.addSpacing(12)
 
         # Brew button
-        self._brew_btn = QPushButton(tr("BREW"))
+        self._brew_btn = BrewButton(tr("BREW"))
         self._brew_btn.setFixedHeight(54)
         self._brew_btn.setCursor(Qt.PointingHandCursor)
         self._brew_btn.setFont(make_font(12, QFont.Bold, spacing=3))
@@ -2309,14 +2354,25 @@ class DashboardScreen(QWidget):
         )
         self._conn_label.setStyleSheet(f"color: {AMBER}; background: transparent; border: none;")
 
+    def _shown_elsewhere(self, bit, name):
+        """The status bar does not repeat what the screen already says."""
+        if bit == -4:                       # a drink's stage: on its card
+            return True
+        if bit == -3:                       # on the BREW buttons
+            return self._finishing
+        if not self._progress.isHidden():   # in the progress bar
+            return bit == -2 or name == self._progress_what
+        return False
+
     def update_alerts(self, alerts):
         # A poll every ~4 s usually repeats the same alerts: skip the teardown/
         # rebuild of the pill widgets unless something actually changed.
-        key = tuple((bit, name, severity) for bit, name, severity in alerts)
+        shown = [a for a in alerts if not self._shown_elsewhere(a[0], a[1])]
+        key = (tuple(tuple(a) for a in alerts), tuple(tuple(a) for a in shown))
         if key == getattr(self, "_alerts_key", None):
             return
         self._alerts_key = key
-        # what the user actually sees, next to what the machine sent
+        # what the screen says (here or elsewhere), next to what the machine sent
         logging.getLogger("jura_ui").info(
             "status bar: %s", ", ".join(name for _, name, _ in alerts) or "All clear")
         # Clear old pills (keep the STATUS label and spacer)
@@ -2325,11 +2381,11 @@ class DashboardScreen(QWidget):
             if item.widget():
                 item.widget().deleteLater()
 
-        if not alerts:
+        if not alerts:      # not when everything is merely shown elsewhere
             pill = AlertPill(tr("All clear"), "success")
             self._alert_layout.insertWidget(2, pill)
         else:
-            for _, name, severity in alerts:
+            for _, name, severity in shown:
                 pill = AlertPill(name, severity)
                 self._alert_layout.insertWidget(self._alert_layout.count() - 1, pill)
 
@@ -2373,8 +2429,13 @@ class DashboardScreen(QWidget):
             for card in self._cards:
                 card.set_brew_locked(active or self._finishing)
 
-    def set_finishing(self, active):
+    def set_finishing(self, active, ms=0):
         self._finishing = active
+        for card in self._cards:
+            if active:
+                card._brew_btn.start_fill(ms)
+            else:
+                card._brew_btn.stop_fill()
         if active:
             self.update_alerts([(-3, "Finishing", "info")])
         elif self._brewing_card_idx is None and self._pending_brew_code is None:
@@ -2393,7 +2454,8 @@ class DashboardScreen(QWidget):
         """Active card's animation completed — show enjoy toast, unlock other cards."""
         card = self._cards[self._brewing_card_idx] if self._brewing_card_idx is not None else None
         water = card is not None and card._product.code == 0x0D
-        self._show_toast(tr("Close the tap") if water else tr("Enjoy your coffee!"), GOLD)
+        if water:       # "Enjoy your coffee!" is already on the card
+            self._show_toast(tr("Close the tap"), GOLD)
         self._brewing_card_idx = None
         for card in self._cards:
             card.set_brew_locked(self._finishing or self._unavailable)
@@ -3624,7 +3686,7 @@ class JuraApp(QMainWindow):
     # After 100 % the machine is busy for another ~15 s; an order sent then
     # is lost, so the buttons wait. Ends with its own report (or its session
     # drop), at the latest after FINISH_MAX_MS.
-    FINISH_MAX_MS = 30_000
+    FINISH_MAX_MS = 15_000
     _finishing = False
     _finishing_seen = False
     _finish_round = 0
@@ -3643,7 +3705,7 @@ class JuraApp(QMainWindow):
         this = self._finish_round
         QTimer.singleShot(self.FINISH_MAX_MS,
                           lambda: this == self._finish_round and self._end_finishing())
-        self._dashboard.set_finishing(True)
+        self._dashboard.set_finishing(True, self.FINISH_MAX_MS)
 
     def _end_finishing(self):
         if self._finishing:

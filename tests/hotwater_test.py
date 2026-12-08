@@ -20,6 +20,9 @@ check("pouring is followed", not m._process_brew_push("@TV:410DFFFF060CFFFFFFFF1
 check("100% ends it", m._process_brew_push("@TV:410DFFFF0C0CFFFFFFFF11FFFFFF64FF"))
 check("'close the tap' also ends it", m._process_brew_push("@TV:0C0D"))
 check("coffee end unchanged", m._process_brew_push("@TV:3E02"))
+del progress[:]
+check("coffee at 100% is still dripping",
+      not m._process_brew_push("@TV:3C0302023030FFFFFFFF11FFFF1164FF") and progress == [99], progress)
 
 with mock.patch.object(J.JuraApp, "_auto_connect"):
     w = J.JuraApp()
