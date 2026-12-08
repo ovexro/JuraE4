@@ -941,7 +941,7 @@ class WiFiV2Manager(QObject):
         Same bit layout as jura_protocol.ALERTS.  Returns alert list or None
         if the data is too short / unparseable.
         """
-        from jura_protocol import ALERTS
+        from jura_protocol import ALERTS, HIDDEN_ALERTS
         try:
             if len(hex_data) < 4:
                 return None
@@ -953,7 +953,9 @@ class WiFiV2Manager(QObject):
                 if byte_off < len(raw) and (raw[byte_off] >> bit_off) & 1:
                     name, severity = ALERTS.get(i, (f"Alert #{i}", "info"))
                     alerts.append((i, name, severity))
-            return alerts if alerts else [(13, "Coffee ready", "success")]
+            if not alerts:
+                return [(13, "Coffee ready", "success")]
+            return [a for a in alerts if a[0] not in HIDDEN_ALERTS]
         except (ValueError, IndexError):
             return None
 

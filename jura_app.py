@@ -3591,8 +3591,8 @@ class JuraApp(QMainWindow):
     # against the latest status poll BEFORE sending @TP so the user gets the
     # reason at once instead of a silent no-op / 120 s timeout. Hot water needs
     # no beans or grounds container, so those bits don't block it.
-    _BREW_BLOCKERS_COFFEE = frozenset({0, 1, 2, 3, 4, 5, 6, 8, 10, 30, 40})
-    _BREW_BLOCKERS_WATER = frozenset({0, 1, 3, 5, 6, 8, 30, 40})
+    _BREW_BLOCKERS_COFFEE = frozenset({0, 1, 2, 3, 4, 5, 6, 8, 10, 17, 29, 30, 40})
+    _BREW_BLOCKERS_WATER = frozenset({0, 1, 3, 5, 6, 8, 17, 29, 30, 40})
 
     def _brew_blockers(self, code):
         """Names of active alerts that would prevent brewing `code`."""

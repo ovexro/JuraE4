@@ -109,22 +109,43 @@ ALERTS = {
     11: ("Welcome", "info"),
     12: ("Heating up", "info"),
     13: ("Coffee ready", "success"),
+    14: ("No milk", "warning"),
+    15: ("Milk sensor error", "error"),
+    16: ("No signal from milk sensor", "warning"),
     17: ("Please wait", "info"),
     18: ("Coffee rinsing", "info"),
+    19: ("Ventilation closed", "warning"),
+    20: ("Close the powder cover", "warning"),
+    21: ("Add ground coffee", "warning"),
+    22: ("System emptying", "info"),
+    23: ("Not enough ground coffee", "warning"),
+    24: ("Remove water tank", "warning"),
     25: ("Press rinse", "warning"),
     26: ("Goodbye", "info"),
+    27: ("Accessory alert", "warning"),
+    28: ("Ground coffee", "info"),
+    29: ("Programming mode", "info"),
     30: ("Machine error", "error"),
     31: ("Enjoy your coffee", "success"),
     32: ("Filter alert", "warning"),
     33: ("Descaling alert", "warning"),
     34: ("Cleaning alert", "warning"),
+    35: ("Rinse milk system", "warning"),
     36: ("Energy save", "info"),
     39: ("Keys locked", "info"),
     40: ("Close the tap", "warning"),
+    41: ("Clean milk system", "warning"),
+    46: ("Steam ready", "info"),
     # Seen over WiFi after every switch-off in four months of logs, never while
     # on: the machine is off but the dongle is still powered and answering.
     47: ("Standby", "info"),
+    53: ("Empty grounds", "info"),
 }
+
+# Flags in the machine's definition file that are not something to tell the
+# user: internal modes, the ml/oz setting, and the "Info - ..." copies of the
+# maintenance alerts (33, 34, 41, 32 carry those).
+HIDDEN_ALERTS = frozenset({37, 38, 42, 43, 44, 45, 54})
 
 
 def parse_alerts(decrypted: bytes) -> list:

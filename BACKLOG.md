@@ -27,7 +27,6 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 ## Real signals audit (2026-12-08) — replace guesses with what the machine says
 5. Mid-brew and program states (`PROGRESS_STATE_INTAKE`): show them instead of waiting for the 120 s timeout.
 6. Read-only settings: auto-off `@TM:13`, water hardness `@TM:02` (never sent yet).
-7. Name the remaining alerts missing from ALERTS (they would show as "Alert #N").
 8. Not audited yet: SwitchBot on/off detection, history/service estimates, notifications, weather, installers.
 
 ## Known follow-ups
