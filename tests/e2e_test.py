@@ -49,6 +49,8 @@ class Machine:
                 self.say(c, "@tg:43000100000001000004E60000")
             elif cmd.startswith("@TR:32"):
                 self.say(c, "@tr:32,%s,0345FFFF000F02F6" % cmd[-2:])
+            elif cmd.startswith("@TM:"):
+                self.say(c, "@tm:13,1EF9" if cmd.endswith("13") else "@tm:02,0110")
             elif cmd.startswith("@TP:"):
                 self.brews += 1
                 self.say(c, "@tp", "@TB")

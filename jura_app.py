@@ -1925,6 +1925,12 @@ class StatisticsScreen(QWidget):
         self._history_label.setStyleSheet(f"color: {TEXT_MID}; border: none;")
         self._history_label.setAlignment(Qt.AlignCenter)
         c_lay.addWidget(self._history_label)
+        c_lay.addSpacing(10)
+        self._machine_label = QLabel("")
+        self._machine_label.setFont(make_font(11))
+        self._machine_label.setStyleSheet(f"color: {TEXT_MID}; border: none;")
+        self._machine_label.setAlignment(Qt.AlignCenter)
+        c_lay.addWidget(self._machine_label)
         c_lay.addSpacing(14)
 
         # Status line
@@ -1988,6 +1994,12 @@ class StatisticsScreen(QWidget):
             return
         self._stats = stats
         self._load_timer.stop()
+        said = []
+        if stats.auto_off_min:
+            said.append(tr("Switches off after {} min").format(stats.auto_off_min))
+        if stats.hardness_dh:
+            said.append(tr("Water hardness set to {} °dH").format(stats.hardness_dh))
+        self._machine_label.setText("   ·   ".join(said))
         self._refresh_btn.setEnabled(True)
 
         # Product counters

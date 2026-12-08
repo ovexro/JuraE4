@@ -201,6 +201,23 @@ class MachineStatistics:
     cleaning_count: int = 0
     descaling_count: int = 0
     filter_count: int = 0
+    # Set on the machine (read only); 0 / "" = not read
+    auto_off_min: int = 0
+    hardness_dh: str = ""
+
+
+# water hardness levels, from the EF1031 definition file and the E4 manual
+HARDNESS_DH = {"01": "1–7", "08": "8–15", "10": "16–23", "18": "24–30"}
+
+
+def parse_setting(resps, key):
+    """Value from "@tm:<key>,<value><checksum>", or "" if absent or damaged."""
+    for r in resps:
+        if r.startswith(f"@tm:{key},") and len(r) > 9:
+            body, check = r[4:-2], r[-2:]
+            if f"{(0xFF - sum(map(ord, body))) & 0xFF:02X}" == check.upper():
+                return body[3:].upper()
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -1056,6 +1073,15 @@ class WiFiV2Manager(QObject):
             # 4. Product counters (@TR:32,03) — page 3
             #    Contains: pos 12, Hot Water (pos 13 = 0x0D), pos 14, pos 15
             self._read_product_page("03", 3, stats)
+
+            # 5. Settings. Without a value after the number these only read.
+            for key in ("02", "13"):
+                value = parse_setting(self._hold(self._send_recv(
+                    f"@TM:{key}", timeout=1, expect=f"@tm:{key}")), key)
+                if key == "02":
+                    stats.hardness_dh = HARDNESS_DH.get(value, "")
+                elif len(value) == 2 or (len(value) == 4 and value.startswith("21")):
+                    stats.auto_off_min = int(value[-2:], 16)
         except OSError as e:
             logger.warning("V2 statistics read interrupted: %s", e)
         except Exception:

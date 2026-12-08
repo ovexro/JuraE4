@@ -180,6 +180,8 @@ RO = {
     "Add descaling agent": "Adaugă soluția de detartrare",
     "Add the cleaning tablet": "Adaugă tableta de curățare",
     "Filter rinse": "Clătirea filtrului",
+    "Switches off after {} min": "Se oprește după {} min",
+    "Water hardness set to {} °dH": "Duritatea apei setată: {} °dH",
     "Cannot read statistics while finishing": "Statisticile nu pot fi citite până nu se finalizează",
     "Not connected to the machine": "Nu sunt conectat la aparat", "Not connected.": "Neconectat.",
     "Machine did not acknowledge brew command": "Aparatul nu a confirmat comanda",

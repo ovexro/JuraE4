@@ -26,7 +26,7 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 
 ## Real signals audit (2026-12-08) — replace guesses with what the machine says
 5. Mid-brew and program states are named from the definition file (2026-12-08). Only 0C/0D/21/23/3E have ever been seen from the machine: check the others when a cleaning or an empty bean hopper happens.
-6. Read-only settings: auto-off `@TM:13`, water hardness `@TM:02` (never sent yet).
+6. Auto-off and water hardness are read and shown (2026-12-08, verified on the machine). Changing them from the app is not planned.
 8. Power check, tooltip, notifications, history gaps and weather after sleep: fixed 2026-12-08, covered by tests only. The .deb has not been run against Ubuntu's bleak 0.21.
 
 ## Known follow-ups

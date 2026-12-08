@@ -52,6 +52,8 @@ def respond(conn, cmd):
             time.sleep(0.2); srv_send(conn, "@tg:43000000000000000004780000")
         elif cmd.startswith("@TR:32,"):
             time.sleep(0.2); srv_send(conn, "@tr:32,%s,02E7FFFF000D02B2" % cmd[-2:])
+        elif cmd.startswith("@TM:"):
+            time.sleep(0.2); srv_send(conn, {"@TM:02": "@tm:02,0110", "@TM:13": "@tm:13,1EF9"}[cmd])
         elif cmd.startswith("@TP:"):
             time.sleep(0.1); srv_send(conn, "@tp")
             time.sleep(0.3); srv_send(conn, "@TB")
@@ -113,7 +115,7 @@ def run(m, ev, stats_box):
     t = time.monotonic(); m.read_statistics()
     while not stats_box and time.monotonic() - t < 10: time.sleep(0.01)
     st_ms = (time.monotonic() - t) * 1000
-    print("%s read_statistics: %.0f ms (limit 1300)" % ("PASS" if st_ms < 1300 else "FAIL", st_ms))
+    print("%s read_statistics: %.0f ms (limit 1700)" % ("PASS" if st_ms < 1700 else "FAIL", st_ms))
 
     time.sleep(0.5)
     m._last_brew_time = 0.0
