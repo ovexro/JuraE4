@@ -25,7 +25,6 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 - **Mid-brew machine errors**: if `@TF` is pushed during a brew (not seen in the one logged brew) abort early instead of waiting for the 120 s timeout — needs a hardware test with a deliberately blocked machine.
 
 ## Real signals audit (2026-12-08) — replace guesses with what the machine says
-4. Finishing: the app now only listens after a coffee and ends on `@TS` (20 s limit). Measured once with a probe; the app itself not yet seen on hardware.
 5. Mid-brew and program states (`PROGRESS_STATE_INTAKE`): show them instead of waiting for the 120 s timeout.
 6. Read-only settings: auto-off `@TM:13`, water hardness `@TM:02` (never sent yet).
 7. Name the remaining alerts missing from ALERTS (they would show as "Alert #N").
