@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Optional, List
 
 from PyQt5.QtCore import QObject, pyqtSignal
+from jura_protocol import ACTION_STATES, BUSY_STATES
 
 logger = logging.getLogger(__name__)
 
@@ -740,6 +741,17 @@ class WiFiV2Manager(QObject):
                     return f"{raw[0]:02X}", raw[3], raw[4]
         return None
 
+    @staticmethod
+    def _parse_state(resps):
+        """(what it is busy with, what the user has to do) from the last short
+        "@TV:<state><product>"; None where it says neither."""
+        for r in reversed(resps):
+            if r.startswith("@TV:") and len(r) == 8:
+                return BUSY_STATES.get(r[4:6]), ACTION_STATES.get(r[4:6])
+        return None, None
+
+    _last_step = None           # last thing a brew asked the user to do
+
     # state the machine reported as the dongle dropped the session: (alerts, when)
     _tf_at_drop = None
     _waiting_for_tap = False
@@ -836,6 +848,7 @@ class WiFiV2Manager(QObject):
                                 alerts = said
                     progress = self._parse_progress(resps)
                     busy = progress is not None and progress[1] < progress[2]
+                    doing, todo = self._parse_state(resps)
                     tg = next((r for r in resps if r.startswith("@tg:C0")), None)
                     if alerts is not None:
                         last_tf = alerts
@@ -872,11 +885,17 @@ class WiFiV2Manager(QObject):
                         alerts = [a for a in (alerts or []) if a[0] != 13]
                         alerts.append((-3, "Finishing", "info"))
                     if busy:
-                        what = {"23": "Rinsing", "brew": "Pouring"}.get(progress[0], "Machine busy")
+                        what = "Pouring" if progress[0] == "brew" else BUSY_STATES.get(
+                            progress[0], "Machine busy")
                         self.machine_progress.emit(what, progress[1] * 100 // progress[2])
                         alerts = [a for a in alerts if a[0] != 13] + [(-2, what, "info")]
                     else:
                         self.machine_progress.emit("", -1)
+                        if doing:       # a program step without a counter
+                            alerts = [a for a in (alerts or []) if a[0] != 13] + [(-2, doing, "info")]
+                    if todo:
+                        alerts = [a for a in (alerts or []) if a[0] != 13
+                                  and a[1] != todo] + [(-7, todo, "warning")]
                     tap = next((TAP_STATES[r[4:6]] for r in reversed(resps)
                                 if r.startswith("@TV:") and len(r) == 8
                                 and r[4:6] in TAP_STATES), None)
@@ -1156,6 +1175,7 @@ class WiFiV2Manager(QObject):
                 completed = False
                 session_ended = False
                 self._full_at = None
+                self._last_step = None
                 for r in resps:
                     if r == "@TS":
                         session_ended = True
@@ -1240,6 +1260,12 @@ class WiFiV2Manager(QObject):
                         self._waiting_for_tap = True
                         self.brew_step.emit(TAP_STATES[state])
                     return False
+                step = ACTION_STATES.get(state)
+                if step:        # say it, instead of "Preparing" until timeout
+                    if step != self._last_step:
+                        self._last_step = step
+                        self.brew_step.emit(step)
+                    return False
                 if state not in ("3E", "0C"):
                     return False
                 logger.info("V2 brew: complete (short @TV)")
@@ -1254,6 +1280,7 @@ class WiFiV2Manager(QObject):
                     pct = int(hex_data[28:30], 16)
                     stage = int(hex_data[0:2], 16)
                     self._waiting_for_tap = False
+                    self._last_step = None
                     logger.debug("V2 brew: %d%% stage=%02X", pct, stage)
                     poured = int(hex_data[8:10], 16)    # byte 4, 5 ml units
                     if poured != 0xFF:

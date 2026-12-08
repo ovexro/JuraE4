@@ -142,6 +142,23 @@ ALERTS = {
     53: ("Empty grounds", "info"),
 }
 
+# Progress states ("@TV:<state>...") from the same file, PROGRESS_STATE_INTAKE.
+# Things the user has to do:
+ACTION_STATES = {
+    "01": "Insert tray", "02": "Fill water", "03": "Empty grounds", "04": "Empty tray",
+    "08": "Insert coffee bin", "09": "Outlet missing", "0A": "Close the bean cover",
+    "0F": "Close the powder cover", "10": "Add ground coffee", "13": "No beans",
+    "14": "Not enough ground coffee", "16": "Remove water tank", "26": "Press rinse",
+    "52": "Empty tray", "53": "Add descaling agent", "72": "Empty tray",
+    "75": "Add the cleaning tablet",
+}
+# Things the machine is busy with:
+BUSY_STATES = {
+    "11": "System filling", "12": "System emptying", "15": "Please wait",
+    "21": "Heating up", "23": "Rinsing", "54": "Descaling", "63": "Filter rinse",
+    "74": "Cleaning",
+}
+
 # Flags in the machine's definition file that are not something to tell the
 # user: internal modes, the ml/oz setting, and the "Info - ..." copies of the
 # maintenance alerts (33, 34, 41, 32 carry those).
