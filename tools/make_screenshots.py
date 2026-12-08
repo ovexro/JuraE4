@@ -61,6 +61,7 @@ with mock.patch.object(J.JuraApp, "_auto_connect"), mock.patch.object(J.JuraApp,
 window._settings.set("switchbot_address", "AA:BB:CC:DD:EE:FF")
 window._settings.set("weather_place", {"name": "Zürich", "lat": 47.4, "lon": 8.5})
 window._weather = (4, 2)
+window._weather_at = float("inf")
 window._show_weather()
 window._tick_clock()
 

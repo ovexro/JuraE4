@@ -22,12 +22,14 @@ POLL_ROUNDS = 45          # ~90 s+: switching off includes a rinse
 
 
 def ping(host):
-    """True/False, or None when ping cannot be run at all."""
+    """True/False, or None when it could not be asked (no ping program, or
+    this computer has no network): that says nothing about the machine."""
     if not host or host.startswith("-"):
         return None
     try:
-        return subprocess.run(["ping", "-c", "2", "-i", "0.3", "-W", "1", host],
-                              capture_output=True, timeout=8).returncode == 0
+        code = subprocess.run(["ping", "-c", "2", "-i", "0.3", "-W", "1", host],
+                              capture_output=True, timeout=8).returncode
+        return {0: True, 1: False}.get(code)    # 2: e.g. network unreachable
     except subprocess.TimeoutExpired:
         return False
     except OSError:
@@ -99,7 +101,7 @@ class BotPower(QObject):
         if is_on is None:
             reachable = await loop.run_in_executor(None, ping, host)
             if reachable is None:
-                return "error", tr("Cannot check whether the machine is on (ping unavailable)")
+                return "error", tr("Cannot check whether the machine is on (check the network)")
             if not reachable:
                 # second opinion before a toggle: the dongle may have a new address
                 reachable = bool(await loop.run_in_executor(None, self._discover, host))

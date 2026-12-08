@@ -137,7 +137,7 @@ RO = {
     "TURN OFF VIA SWITCHBOT": "OPREȘTE PRIN SWITCHBOT", "TURN ON VIA SWITCHBOT": "PORNEȘTE PRIN SWITCHBOT",
     "Turn off (SwitchBot)": "Oprește (SwitchBot)", "Turn on (SwitchBot)": "Pornește (SwitchBot)",
     "Machine: OFF (standby)": "Aparat: OPRIT (standby)", "Machine: ON (connected)": "Aparat: PORNIT (conectat)",
-    "Machine: checking...": "Aparat: verific...", "Machine: OFF": "Aparat: OPRIT", "Machine: not connected": "Aparat: neconectat",
+    "Machine: checking...": "Aparat: verific...", "Machine: not answering (probably off)": "Aparat: nu răspunde (probabil oprit)", "Machine: not connected": "Aparat: neconectat",
     "Connect to the machine once first, so the app can tell whether it is on.":
         "Conectează-te întâi o dată la aparat, ca aplicația să știe dacă e pornit.",
     "Wait for the brew to finish": "Așteaptă să termine de preparat",
@@ -146,7 +146,7 @@ RO = {
     "Checking the machine first. Try again once connected.": "Verific întâi aparatul. Încearcă din nou după conectare.",
     "The Bot pressed, but the machine did not change state.": "Bot-ul a apăsat, dar aparatul nu și-a schimbat starea.",
     "Machine switched on.": "Aparatul a pornit.", "Machine switched off.": "Aparatul s-a oprit.",
-    "Cannot check whether the machine is on (ping unavailable)": "Nu pot verifica dacă aparatul e pornit (ping indisponibil)",
+    "Cannot check whether the machine is on (check the network)": "Nu pot verifica dacă aparatul e pornit (verifică rețeaua)",
     "SwitchBot (optional)": "SwitchBot (opțional)",
     "With a SwitchBot Bot on the machine's power button, the app can switch the machine on and off over Bluetooth.":
         "Cu un SwitchBot Bot pe butonul de pornire, aplicația poate porni și opri aparatul prin Bluetooth.",
@@ -172,6 +172,10 @@ RO = {
     "Rinse milk system": "Clătește sistemul de lapte",
     "Clean milk system": "Curăță sistemul de lapte",
     "Steam ready": "Abur pregătit",
+    "Fill the water system": "Umple sistemul de apă",
+    "The machine reports an error": "Aparatul raportează o eroare",
+    "no data": "fără date",
+    "Not shown by day: {} (made while the app was not reading)": "Fără zi cunoscută: {} (făcute cât aplicația n-a citit)",
     "Cannot read statistics while finishing": "Statisticile nu pot fi citite până nu se finalizează",
     "Not connected to the machine": "Nu sunt conectat la aparat", "Not connected.": "Neconectat.",
     "Machine did not acknowledge brew command": "Aparatul nu a confirmat comanda",

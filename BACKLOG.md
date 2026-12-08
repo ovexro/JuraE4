@@ -27,13 +27,7 @@ Ideas proposed after the 2026-11-19 audit (notifications, single-instance/autost
 ## Real signals audit (2026-12-08) — replace guesses with what the machine says
 5. Mid-brew and program states (`PROGRESS_STATE_INTAKE`): show them instead of waiting for the 120 s timeout.
 6. Read-only settings: auto-off `@TM:13`, water hardness `@TM:02` (never sent yet).
-8. Found 2026-12-08 in SwitchBot, history, notifications, weather (proposed, not done):
-   - Computer without a network: ping exits 2, read as "machine off", so "Turn on" would press the toggle.
-   - Tooltip says "Machine: OFF" when it only knows the dongle does not answer.
-   - No notification for "Machine error" (30) or "Fill system" (8).
-   - History: a day with no reading shows 0 drinks; drinks from a gap land on the next day read.
-   - Weather can be old for up to 30 min after the computer wakes (timer paused).
-   Installers and morning coffee: read, nothing to change (.deb not run against Ubuntu's bleak 0.21).
+8. Power check, tooltip, notifications, history gaps and weather after sleep: fixed 2026-12-08, covered by tests only. The .deb has not been run against Ubuntu's bleak 0.21.
 
 ## Known follow-ups
 

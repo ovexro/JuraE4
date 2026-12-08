@@ -93,7 +93,7 @@ Single source of truth for what's implemented and what's not. Check items as the
 - Clock with date (system time zone) on the connection screen and dashboard; the coffee button is named for the hour (morning / noon / afternoon / evening / night)
 - Opt-in weather for a city the user types (Open-Meteo, no account; location never guessed)
 - Morning coffee (with a Bot): one click powers on, waits for "ready", asks for the cup, brews espresso or coffee with saved settings; second click cancels
-- History on the statistics screen: drinks per day (14 days), estimated drinks until descaling/cleaning; read quietly after each connect (jura_history.py)
+- History on the statistics screen: drinks per day (14 days; a day not read shows a dot, drinks from a gap are counted apart), estimated drinks until descaling/cleaning; read quietly after each connect (jura_history.py)
 - English and Romanian interface (tray > Language, or the link on the connection screen); auto from the system locale
 - All pop-ups use the app's dark and gold look (jura_dialogs.py)
 - Connects by itself when the machine is switched on after the app gave up

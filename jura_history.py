@@ -40,21 +40,35 @@ def record(stats, today=None):
     os.replace(tmp, path())
 
 
-def cups_per_day(data, days=14, today=None):
-    """[(date, cups)] for the last `days` days. Cups made while the app was not
-    running are counted on the next day it reads the counters."""
+def _split(data, date):
+    """(drinks of that day, drinks since the last reading that belong to no
+    known day). Days are only known apart when read on consecutive days."""
+    entry = data.get(date.isoformat())
+    if not entry:
+        return None, 0
+    earlier = [k for k in data if k < date.isoformat()]
+    if not earlier:
+        return max(0, entry["total"] - entry["first"]), 0
+    before = data[max(earlier)]["total"]
+    if max(earlier) == (date - datetime.timedelta(days=1)).isoformat():
+        return max(0, entry["total"] - before), 0
+    return (max(0, entry["total"] - entry["first"]),
+            max(0, entry["first"] - before))
+
+
+def _dates(days, today):
     today = today or datetime.date.today()
-    result = []
-    for back in range(days - 1, -1, -1):
-        date = today - datetime.timedelta(days=back)
-        entry = data.get(date.isoformat())
-        cups = 0
-        if entry:
-            earlier = [k for k in data if k < date.isoformat()]
-            base = data[max(earlier)]["total"] if earlier else entry["first"]
-            cups = max(0, entry["total"] - base)
-        result.append((date, cups))
-    return result
+    return [today - datetime.timedelta(days=back) for back in range(days - 1, -1, -1)]
+
+
+def cups_per_day(data, days=14, today=None):
+    """[(date, drinks)] for the last `days` days; None = not read that day."""
+    return [(date, _split(data, date)[0]) for date in _dates(days, today)]
+
+
+def cups_without_day(data, days=14, today=None):
+    """Drinks made during gaps that ended within the last `days` days."""
+    return sum(_split(data, date)[1] for date in _dates(days, today))
 
 
 def cups_until_service(data, key):

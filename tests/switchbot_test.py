@@ -61,7 +61,7 @@ with mock.patch.object(J.JuraApp, "_auto_connect"):
     w._tray, w._tray_status, w._tray_power = Tray(), Line(), None
     w._tray_espresso = w._tray_coffee = w._tray_hotwater = mock.Mock()
     w._on_machine_state(False)
-    check("hover: machine OFF", w._tray.tip == "JURA E4\nMachine: OFF", w._tray.tip)
+    check("hover: machine OFF", w._tray.tip == "JURA E4\nMachine: not answering (probably off)", w._tray.tip)
     w._on_machine_state(True)
     check("hover: reachable, not connected", "not connected" in w._tray.tip)
     w._wifi._connected = True

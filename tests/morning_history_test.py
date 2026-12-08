@@ -50,7 +50,12 @@ H.record(S(100, 10), day); H.record(S(103, 10), day)
 H.record(S(110, 20), day + datetime.timedelta(days=2))
 data = H.load()
 cups = dict(H.cups_per_day(data, 3, day + datetime.timedelta(days=2)))
-check("cups per day", list(cups.values()) == [3, 0, 7], cups)
+check("a day that was not read is not a zero", list(cups.values())[1] is None, cups)
+check("a gap's drinks are not put on the next day",
+      H.cups_without_day(data, 3, day + datetime.timedelta(days=2)) == 7 and list(cups.values())[2] == 0, cups)
+next_day = {"2026-01-01": {"first": 1, "total": 5}, "2026-01-02": {"first": 8, "total": 9}}
+check("read on consecutive days: counted from yesterday",
+      H.cups_per_day(next_day, 1, datetime.date(2026, 1, 2))[0][1] == 4)
 check("estimate: 10 points per 7 drinks", H.cups_until_service(data, "descaling") == 56)
 check("flat wear: no estimate", H.cups_until_service(data, "cleaning") is None)
 H.record(S(120, 0), day + datetime.timedelta(days=3))

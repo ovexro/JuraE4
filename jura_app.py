@@ -1741,10 +1741,15 @@ class HistoryChart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setFont(make_font(8))
-        top = max(1, max(c for _, c in self._days))
+        top = max(1, max(c or 0 for _, c in self._days))
         slot = self.width() / len(self._days)
         base = self.height() - 22
         for i, (date, cups) in enumerate(self._days):
+            if cups is None:        # not read that day: no bar, not a zero
+                p.setPen(QColor(TEXT_MID))
+                p.drawText(QRectF(i * slot, base - 16, slot, 14), Qt.AlignCenter, "\u00b7")
+                p.drawText(QRectF(i * slot, base + 4, slot, 16), Qt.AlignCenter, str(date.day))
+                continue
             height = (base - 18) * cups / top
             x = i * slot + slot * 0.2
             p.setPen(Qt.NoPen)
@@ -1966,7 +1971,11 @@ class StatisticsScreen(QWidget):
         days = jura_history.cups_per_day(data)
         self._chart.set_days(days)
         lines = [tr("Today: {}   ·   last 7 days: {}").format(
-            days[-1][1], sum(c for _, c in days[-7:]))]
+            tr("no data") if days[-1][1] is None else days[-1][1],
+            sum(c or 0 for _, c in days[-7:]))]
+        gap = jura_history.cups_without_day(data)
+        if gap:
+            lines.append(tr("Not shown by day: {} (made while the app was not reading)").format(gap))
         for key, name in (("descaling", tr("Descaling")), ("cleaning", tr("Cleaning"))):
             left = jura_history.cups_until_service(data, key)
             lines.append(tr("{}: in about {} drinks").format(name, left) if left is not None
@@ -2626,7 +2635,9 @@ NOTIFY_ALERTS = {
     4: "Insert the coffee bin",
     5: "Outlet missing",
     6: "Rear cover missing",
+    8: "Fill the water system",
     10: "Refill the beans",
+    30: "The machine reports an error",
     32: "Filter needs changing",
     33: "Descaling needed",
     34: "Cleaning needed",
@@ -2634,6 +2645,7 @@ NOTIFY_ALERTS = {
 NOTIFY_LOST_AFTER_MS = 15_000   # a drop must last this long before we announce it
 ALERT_SETTLE_S = 20             # right after connecting the status can be partial
 WEATHER_RETRY_MS = 60_000
+WEATHER_STALE_S = 35 * 60       # refreshed every 30 min
 
 
 def new_alert_notifications(alerts, already):
@@ -3073,7 +3085,7 @@ class JuraApp(QMainWindow):
         elif self._machine_on is None:
             lines = [tr("Machine: checking...")]
         else:
-            lines = [tr("Machine: not connected") if self._machine_on else tr("Machine: OFF")]
+            lines = [tr("Machine: not connected") if self._machine_on else tr("Machine: not answering (probably off)")]
         self._tray.setToolTip("\n".join(["JURA E4"] + lines))
         self._tray_status.setText(lines[0])
 
@@ -3149,7 +3161,14 @@ class JuraApp(QMainWindow):
 
     # -- clock and weather --
 
+    _weather_at = 0.0
+
     def _tick_clock(self):
+        # timers stand still while the computer sleeps; the wall clock does not
+        if self._weather and time.time() - self._weather_at > WEATHER_STALE_S:
+            self._weather = None
+            self._show_weather()
+            self._fetch_weather()
         text = jura_info.clock_text()
         if text != self._conn_screen.clock_label.text():
             self._conn_screen.clock_label.setText(text)
@@ -3180,6 +3199,7 @@ class JuraApp(QMainWindow):
                 return
             self._weather_failed = error is not None
             self._weather = result              # never show a stale reading as current
+            self._weather_at = time.time()
             self._show_weather()
             if error is not None:               # e.g. no network yet at login
                 self._weather_retry.start(WEATHER_RETRY_MS)
