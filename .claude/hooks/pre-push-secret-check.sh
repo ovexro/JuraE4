@@ -20,7 +20,7 @@ case "$CMD" in
     *) exit 0 ;;
 esac
 
-REPO="/home/ovidiu/jura-desktop"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [ -d "$REPO/.git" ] || exit 0
 
 # Real hash shape: AUTH_HASH = "<64 hex chars>" (the repo placeholder is

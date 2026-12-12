@@ -7,7 +7,7 @@
 # success, so this is accurate immediately after a push in this session.
 set -u
 
-REPO="/home/ovidiu/jura-desktop"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [ -d "$REPO/.git" ] || exit 0
 
 LOCAL=$(git -C "$REPO" rev-parse HEAD 2>/dev/null) || exit 0
